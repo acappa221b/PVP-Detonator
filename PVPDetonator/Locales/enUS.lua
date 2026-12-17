@@ -340,3 +340,8 @@ L["HEALERS_ON"] = "Healer marks on: enemy healers get a green cross in battlegro
 L["HEALERS_OFF"] = "Healer marks off."L["CPU_TITLE"] = "Time used by each part of PvP Detonator since login (/pvpd cpu reset starts again):"
 L["CPU_RESET"] = "Time counters reset."
 L["SLASH_HELP"] = "/pvpd [matches | currency | rank | gear | quests | scan | ab | abstyle | healers | abdebug | bgdebug | cpu | minimap | status]"
+L["BLOCKED_MSG"] = "The game blocked PvP Detonator on: %s (zone: %s, in combat: %s). Send this line to the author."
+L["BLOCKED_NONE"] = "The game has not blocked PvP Detonator."
+L["YES"] = "yes"
+L["NO"] = "no"
+L["SLASH_HELP"] = "/pvpd [matches | currency | rank | gear | quests | scan | ab | abstyle | healers | abdebug | bgdebug | cpu | blocked | minimap | status]"

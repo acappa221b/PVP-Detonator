@@ -333,3 +333,8 @@ L["HEALERS_ON"] = "Marcador de healer ligado: os healers inimigos ganham uma cru
 L["HEALERS_OFF"] = "Marcador de healer desligado."L["CPU_TITLE"] = "Tempo usado por cada parte do PvP Detonator desde o login (/pvpd cpu reset zera):"
 L["CPU_RESET"] = "Contadores de tempo zerados."
 L["SLASH_HELP"] = "/pvpd [matches | currency | rank | gear | quests | scan | ab | abstyle | healers | abdebug | bgdebug | cpu | minimap | status]"
+L["BLOCKED_MSG"] = "O jogo bloqueou o PvP Detonator em: %s (zona: %s, em combate: %s). Mande esta linha para o autor."
+L["BLOCKED_NONE"] = "O jogo não bloqueou o PvP Detonator."
+L["YES"] = "sim"
+L["NO"] = "não"
+L["SLASH_HELP"] = "/pvpd [matches | currency | rank | gear | quests | scan | ab | abstyle | healers | abdebug | bgdebug | cpu | blocked | minimap | status]"

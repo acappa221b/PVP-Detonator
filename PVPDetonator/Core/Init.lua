@@ -23,6 +23,30 @@ ns.Events.OnGame("PLAYER_LOGIN", function()
   ns.Events.Fire("Ready")
 end)
 
+-- The game blocked something in our name ("blocked from an action only available to the Blizzard
+-- UI"). The game's window does not say what: we print the function's name and keep the last 10
+-- (/pvpd blocked), so the cause can be found.
+local function OnBlocked(event, who, what)
+  if who ~= addonName then
+    return
+  end
+  local entry = {
+    event = event, fn = tostring(what), at = date("%d/%m %H:%M:%S"),
+    zone = GetRealZoneText and GetRealZoneText() or "?",
+    combat = InCombatLockdown and InCombatLockdown() or false,
+    window = ns.Shell and ns.Shell.IsShown and ns.Shell.IsShown() or false,
+  }
+  if ns.DB.db then
+    ns.DB.db.blocked = ns.DB.db.blocked or {}
+    table.insert(ns.DB.db.blocked, 1, entry)
+    while #ns.DB.db.blocked > 10 do
+      table.remove(ns.DB.db.blocked)
+    end
+  end
+  ns.Util.Print(string.format(L["BLOCKED_MSG"], entry.fn, entry.zone, entry.combat and L["YES"] or L["NO"]))
+end
+ns.Events.OnGame("ADDON_ACTION_FORBIDDEN", function(who, what) OnBlocked("forbidden", who, what) end)
+ns.Events.OnGame("ADDON_ACTION_BLOCKED", function(who, what) OnBlocked("blocked", who, what) end)
 -- Debug lines only when you ask for them (/pvpd debug).
 function ns.Debug(text)
   if ns.DB.db and ns.DB.db.config.debug then
@@ -86,6 +110,14 @@ local function Slash(msg)
     ns.Util.Print(L["CPU_TITLE"])
     for _, row in ipairs(ns.Events.Top(10)) do
       ns.Util.Print(string.format("  %s: %.0f ms, %d calls, max %.1f ms", row.name, row.ms, row.calls, row.max))
+    end  elseif msg == "blocked" then
+    local list = ns.DB.db and ns.DB.db.blocked or {}
+    if #list == 0 then
+      ns.Util.Print(L["BLOCKED_NONE"])
+    end
+    for _, e in ipairs(list) do
+      ns.Util.Print(string.format("  %s  %s: %s (%s%s%s)", e.at, e.event, e.fn, e.zone,
+        e.combat and ", combat" or "", e.window and ", window open" or ""))
     end  elseif msg == "healers" then
     ns.HealerMarks.Toggle()
   elseif msg == "bgdebug" then

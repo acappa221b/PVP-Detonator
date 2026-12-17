@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.5.3
+
+Fix: "PVPDetonator has been blocked from an action only available to the Blizzard UI" and the
+"large number of Lua errors" warning.
+
+- The healer marks read a field on every name plate, also outside battlegrounds. Friendly name
+  plates are protected, and reading them made the game block the addon. Now the marks touch a name
+  plate only in a battleground, only for an enemy healer, and never a protected plate. The marks are
+  kept in the addon's own list, not on the plate.
+- New: when the game blocks PvP Detonator, the chat shows the blocked function (`/pvpd blocked`
+  lists the last 10), so any other cause can be found fast.
+
 ## v0.5.2
 
 Fix: the game warned that PvP Detonator used too much CPU (at login and in battlegrounds).

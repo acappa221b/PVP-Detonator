@@ -199,6 +199,9 @@ Check(ns.BiSData and ns.BiSData.specs and ns.BiSChunks and ns.BiSChunks[1] == fa
 Check(ns.BiS.HasData() and ns.BiSChunks ~= nil, "BiS: HasData does not compile the rest")
 local cpuNames = {}
 for _, row in ipairs(ns.Events.Top(50)) do cpuNames[row.name] = row end
+Fire("ADDON_ACTION_FORBIDDEN", "OtherAddon", "CastSpellByName()")
+Fire("ADDON_ACTION_FORBIDDEN", "PVPDetonator", "UNKNOWN()")
+Check(ns.DB.db.blocked and #ns.DB.db.blocked == 1 and ns.DB.db.blocked[1].fn == "UNKNOWN()", "blocked: our blocked action is kept, others ignored")
 Check(cpuNames["PLAYER_LOGIN"] and cpuNames["PLAYER_LOGIN"].calls >= 1, "cpu: handlers are timed")
 Check(ns.Currency.HonorSummary().have == 1000, "honor read (1000)")
 Check(ns.Rank.Info().rank == 7, "rank read (7)")
@@ -538,18 +541,37 @@ HE.OnCombatEvent("SPELL_CAST_SUCCESS", "Warry", 0x0548, 12294, "Mortal Strike")
 Check(not HE.Is("Warry"), "Healers: other spells do nothing")
 ns.Healers.Refresh()
 Check(ns.Healers.Active(), "Healers: active in a battleground (worked out on zone change)")
+local oldGII
 local plate = New("Frame")
 C_NamePlate = { GetNamePlateForUnit = function() return plate end, GetNamePlates = function() return { plate } end }
 local oldUnitName = UnitName
 UnitName = function() return "Druidy" end
 UnitIsPlayer = function() return true end
 UnitIsEnemy = function() return true end
+UnitExists = function(unit) return unit == "nameplate1" end
 ns.HealerMarks.UpdateUnit("nameplate1")
-Check(plate.PVPDetonatorHealer and plate.PVPDetonatorHealer:IsShown(), "Healers: the green cross shows on the name plate")
+local healerMark = ns.HealerMarks.byUnit["nameplate1"]
+Check(healerMark and healerMark:IsShown() and rawget(plate, "PVPDetonatorHealer") == nil,
+  "Healers: the green cross shows on the name plate (kept in our own table)")
+-- A friendly (protected) plate: touching it in any way is an error, like the game blocking the addon.
+local trap = setmetatable({}, { __index = function() error("touched a protected plate") end })
+C_NamePlate = { GetNamePlateForUnit = function() return trap end }
+UnitIsEnemy = function() return false end
+local okTrap = pcall(ns.HealerMarks.UpdateUnit, "nameplate2")
+Check(okTrap and ns.HealerMarks.byUnit["nameplate2"] == nil, "Healers: a friendly plate is never touched")
+ns.Healers.Refresh()
+UnitIsEnemy = function() return true end
+GetInstanceInfo, oldGII = function() return "Orgrimmar", "none", 0, "", 0, 0, false, 1 end, GetInstanceInfo
+ns.Healers.Refresh()
+okTrap = pcall(ns.HealerMarks.UpdateUnit, "nameplate2")
+Check(okTrap, "Healers: outside battlegrounds no plate is touched at all")
+GetInstanceInfo = oldGII
+ns.Healers.Refresh()
+C_NamePlate = { GetNamePlateForUnit = function() return plate end }
 ns.DB.SetConfig("healerMarks", false)
 ns.Healers.Refresh()
 ns.HealerMarks.UpdateAll()
-Check(not plate.PVPDetonatorHealer:IsShown(), "Healers: turned off, the cross hides")
+Check(not healerMark:IsShown(), "Healers: turned off, the cross hides")
 ns.DB.SetConfig("healerMarks", nil)
 UnitName = oldUnitName
 GetInstanceInfo = function() return "Elwynn", "none", 0, "", 0, 0, false, 0 end
