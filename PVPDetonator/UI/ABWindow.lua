@@ -1,4 +1,6 @@
--- PvP Detonator: the Arathi Basin window. Small and simple, in place of the game's score bar.
+-- PvP Detonator: the battleground window. Small and simple, in place of the game's score bar.
+-- Arathi Basin shows its 5 bases; Warsong Gulch shows who carries each flag; Alterac Valley,
+-- Darkspear Islands and the others show the two scores and who reaches the end first.
 -- Three styles (the small style button, shown on hover, cycles them; config abStyle):
 --
 --   band   1240   ● ● ● ● ●   980        pill  ( 1240 (●●●●●) 980  4:32 )   clock  1240   4:32   980
@@ -16,6 +18,9 @@ local L = ns.L
 local W = ns.Widgets
 local C = W.COLORS
 local AB = ns.ArathiBasin
+local BG = ns.Battlegrounds
+local SHORT = { wsg = "WSG", av = "AV", dsi = "DSI" }
+local FLAG = { Alliance = "Interface\\WorldStateFrame\\HordeFlag", Horde = "Interface\\WorldStateFrame\\AllianceFlag" }
 
 local BLUE = { 0.22, 0.52, 1.0 }
 local RED = { 0.92, 0.22, 0.2 }
@@ -103,7 +108,44 @@ local function Layer(parent)
 end
 
 ---------------------------------------------------------------- the details tooltip
+local function Speed(team)
+  local v = BG.Speed(team)
+  return v and string.format(L["BG_SPEED"], v * 60) or L["BG_SPEED_UNKNOWN"]
+end
+
+local function ShowOtherDetails(self)
+  local s = BG.state
+  GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+  GameTooltip:SetText(ns.Marks.BY_KEY[s.key] and ns.Marks.Name(s.key) or L["BG_TITLE"], 1, 1, 1)
+  GameTooltip:AddDoubleLine(TeamName("Alliance"), ns.Util.Number(s.alliance) .. (s.key ~= "wsg" and "  ·  " .. Speed("Alliance") or ""),
+    BLUE[1], BLUE[2], BLUE[3], 1, 1, 1)
+  GameTooltip:AddDoubleLine(TeamName("Horde"), ns.Util.Number(s.horde) .. (s.key ~= "wsg" and "  ·  " .. Speed("Horde") or ""),
+    RED[1], RED[2], RED[3], 1, 1, 1)
+  if s.key == "wsg" then
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddDoubleLine(L["BG_CARRIER_A"], s.carrierA or "-", BLUE[1], BLUE[2], BLUE[3], 1, 1, 1)
+    GameTooltip:AddDoubleLine(L["BG_CARRIER_H"], s.carrierH or "-", RED[1], RED[2], RED[3], 1, 1, 1)
+  end
+  local p = BG.Prediction()
+  if p and p.mode == "drain" then
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine(L["BG_DRAIN_TIP"], 0.7, 0.7, 0.7, true)
+  elseif p and p.mode == "race" then
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine(L["BG_RACE_TIP"], 0.7, 0.7, 0.7, true)
+  end
+  if not s.readScores then
+    GameTooltip:AddLine(L["BG_NO_SCORE"], 0.6, 0.6, 0.6, true)
+  end
+  GameTooltip:AddLine(L["AB_MOVE_TIP"], 0.5, 0.5, 0.5, true)
+  GameTooltip:Show()
+end
+
 local function ShowDetails(self)
+  if not AB.state.active and BG.state.active then
+    ShowOtherDetails(self)
+    return
+  end
   GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
   GameTooltip:SetText(L["AB_TITLE"], 1, 1, 1)
   local s = AB.state
@@ -184,6 +226,14 @@ local function Build()
   W.RoundOrFlat(band.Band)
   band.Result = W.Text(band, 12, true, WHITE, "CENTER")
   band.Result:SetPoint("CENTER", band.Band, "CENTER", 0, 0)
+  band.Mid = W.Text(band, 12, true, GREY, "CENTER")
+  band.Mid:SetPoint("TOP", 0, -12)
+  band.CarA = W.Text(band, 11, true, BLUE, "LEFT")
+  band.CarA:SetPoint("BOTTOMLEFT", band.Band, "TOPLEFT", 7, 5)
+  band.CarA:SetWidth(100)
+  band.CarH = W.Text(band, 11, true, RED, "RIGHT")
+  band.CarH:SetPoint("BOTTOMRIGHT", band.Band, "TOPRIGHT", -7, 5)
+  band.CarH:SetWidth(100)
 
   -- B: one line; the whole pill in the winner's color.
   local pill = Layer(frame)
@@ -208,6 +258,9 @@ local function Build()
     pill.dots[i] = dot
   end
 
+  pill.Mid = W.Text(pill, 11, true, WHITE, "CENTER")
+  pill.Mid:SetPoint("CENTER", pill.Well, "CENTER", 0, 0)
+
   -- C: a big clock in the winner's color, the points beside it, short base names below.
   local clock = Layer(frame)
   clock.A = W.Text(clock, 16, true, BLUE, "LEFT")
@@ -217,6 +270,12 @@ local function Build()
   clock.Time = W.Text(clock, 22, true, WHITE, "CENTER")
   clock.Time:SetPoint("TOP", 0, -6)
   clock.names = Names(clock, -36)
+  clock.CarA = W.Text(clock, 11, true, BLUE, "LEFT")
+  clock.CarA:SetPoint("TOPLEFT", 12, -36)
+  clock.CarA:SetWidth(90)
+  clock.CarH = W.Text(clock, 11, true, RED, "RIGHT")
+  clock.CarH:SetPoint("TOPRIGHT", -12, -36)
+  clock.CarH:SetWidth(90)
 
   frame.layers = { band = band, pill = pill, clock = clock }
 
@@ -284,9 +343,83 @@ local function PaintBases(parts, s, ownColor)
   end
 end
 
+-- The parts only Arathi Basin uses (bases) and the parts only the others use (label, carriers).
+local function ShowParts(isAB, isWSG)
+  local band, pill, clock = frame.layers.band, frame.layers.pill, frame.layers.clock
+  for _, part in ipairs(band.dots) do part:SetShown(isAB) end
+  for _, part in ipairs(pill.dots) do part:SetShown(isAB) end
+  for _, part in ipairs(clock.names) do part:SetShown(isAB) end
+  band.Mid:SetShown(not isAB)
+  pill.Mid:SetShown(not isAB)
+  for _, part in ipairs({ band.CarA, band.CarH, clock.CarA, clock.CarH }) do
+    part:SetShown(isWSG)
+  end
+end
+
+local function Carrier(team, name)
+  if not name then
+    return ""
+  end
+  return "|T" .. FLAG[team] .. ":12:12|t " .. name
+end
+
+local function RefreshOther(style)
+  local s = BG.state
+  local isWSG = s.key == "wsg"
+  ShowParts(false, isWSG)
+  local size = SIZES[style]
+  local tall = isWSG and style == "band" and 16 or 0
+  frame:SetSize(size[1], size[2] + tall)
+  local p = BG.Prediction()
+  local winColor = p and p.winner ~= "tie" and TeamColor(p.winner) or GREY
+  local timeText = (p and p.seconds) and Clock(p.seconds) or nil
+  local a, h = ns.Util.Number(s.alliance), ns.Util.Number(s.horde)
+  local label = SHORT[s.key] or "BG"
+  local result
+  if not p then
+    result = L["BG_WAITING"]
+  elseif p.mode == "caps" and not timeText then
+    result = p.winner == "tie" and string.format(L["BG_TIED"], s.alliance, s.horde)
+      or string.format(L["BG_LEADS"], TeamName(p.winner), math.max(s.alliance, s.horde), math.min(s.alliance, s.horde))
+  elseif p.winner == "tie" then
+    result = string.format(L["AB_TIE"], timeText or "--:--")
+  else
+    result = string.format(L["AB_WINS_IN"], TeamName(p.winner), timeText or "--:--")
+  end
+  if style == "band" then
+    local band = frame.layers.band
+    band.A:SetText(a)
+    band.H:SetText(h)
+    band.Mid:SetText(label)
+    band.CarA:SetText(Carrier("Alliance", s.carrierA))
+    band.CarH:SetText(Carrier("Horde", s.carrierH))
+    band.Band:SetVertexColor(winColor[1], winColor[2], winColor[3], p and 0.9 or 0.5)
+    band.Result:SetText(result)
+    frame.Skin:SetColors(DARK, C.border)
+  elseif style == "pill" then
+    local pill = frame.layers.pill
+    pill.A:SetText(a)
+    pill.H:SetText(h)
+    pill.Mid:SetText(label)
+    pill.Time:SetText(timeText or "")
+    frame.Skin:SetColors({ winColor[1], winColor[2], winColor[3], 0.95 }, { winColor[1], winColor[2], winColor[3], 1 })
+  else
+    local clock = frame.layers.clock
+    clock.A:SetText(a)
+    clock.H:SetText(h)
+    clock.Time:SetText(timeText or label)
+    clock.Time:SetTextColor(winColor[1], winColor[2], winColor[3])
+    clock.CarA:SetText(Carrier("Alliance", s.carrierA))
+    clock.CarH:SetText(Carrier("Horde", s.carrierH))
+    frame.Skin:SetColors(DARK, C.border)
+  end
+  frame:Show()
+end
+
 function ABWindow.Refresh()
   local s = AB.state
-  local wanted = s.active and ns.DB.Config("abWindow") ~= false
+  local other = not s.active and BG.state.active
+  local wanted = (s.active or other) and ns.DB.Config("abWindow") ~= false
   if not wanted then
     if frame and frame:IsShown() then
       frame:Hide()
@@ -302,6 +435,11 @@ function ABWindow.Refresh()
   for name, layer in pairs(frame.layers) do
     layer:SetShown(name == style)
   end
+  if other then
+    RefreshOther(style)
+    return
+  end
+  ShowParts(true, false)
   local p = AB.Predict(s)
   local winColor = p and p.winner ~= "tie" and TeamColor(p.winner) or GREY
   local timeText = p and Clock(p.seconds) or "--:--"
@@ -370,3 +508,4 @@ function ABWindow.Toggle()
 end
 
 ns.Events.On("ArathiBasinChanged", ABWindow.Refresh)
+ns.Events.On("BattlegroundChanged", ABWindow.Refresh)

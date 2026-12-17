@@ -453,6 +453,97 @@ GetInstanceInfo = function() return "Elwynn", "none", 0, "", 0, 0, false, 0 end
 ns.ArathiBasin.Update()
 Check(not abs.active and UIWidgetTopCenterContainerFrame.alpha == 1, "AB: out of the battleground, the game's bar is back")
 
+-- Warsong Gulch: captures, flag carriers, the window.
+local BGT = ns.Battlegrounds
+GetInstanceInfo = function() return "Warsong Gulch", "pvp", 0, "", 10, 0, false, 489 end
+local wsgTexts = { [11] = "1/3", [12] = "2/3" }
+C_UIWidgetManager = {
+  GetTopCenterWidgetSetID = function() return 1 end,
+  GetAllWidgetsBySetID = function() return { { widgetID = 11 }, { widgetID = 12 } } end,
+  GetDoubleStatusBarWidgetVisualizationInfo = function() return nil end,
+  GetIconAndTextWidgetVisualizationInfo = function(id) return wsgTexts[id] and { text = wsgTexts[id] } end,
+}
+local oldScore = GetBattlefieldScore
+GetNumBattlefieldScores = function() return 2 end
+GetBattlefieldScore = function(i)
+  if i == 1 then return "Bobby", 0, 0, 0, 0, 1 end
+  return "Grom-OtherRealm", 0, 0, 0, 0, 0
+end
+ns.ArathiBasin.Update()
+BGT.Update()
+local bs = BGT.state
+Check(bs.active and bs.key == "wsg" and bs.alliance == 1 and bs.horde == 2 and bs.max == 3, "WSG: captures read 1-2")
+BGT.OnFlagMessage("The Horde flag was picked up by Bobby!", "Alliance")
+BGT.OnFlagMessage("The Alliance Flag was picked up by Grom!", "Horde")
+Check(bs.carrierA == "Bobby" and bs.carrierH == "Grom", "WSG: both carriers found by name")
+BGT.OnFlagMessage("The Horde flag was dropped by Bobby!", "Alliance")
+Check(bs.carrierA == nil and bs.carrierH == "Grom", "WSG: a dropped flag clears its carrier")
+local wp = BGT.Prediction()
+Check(wp and wp.mode == "caps" and wp.winner == "Horde" and wp.seconds == nil, "WSG: Horde leads, no clock")
+for _ = 1, 3 do
+  ns.ABWindow.NextStyle()
+end
+Check(UIWidgetTopCenterContainerFrame.alpha == 0, "WSG: window shown, game bar hidden")
+BGT.OnFlagMessage("Grom captured the Alliance flag!", "Horde")
+Check(bs.carrierA == nil and bs.carrierH == nil, "WSG: a capture clears both carriers")
+GetBattlefieldScore = oldScore
+
+-- Alterac Valley: reinforcements go down; who reaches 0 first loses.
+GetInstanceInfo = function() return "Alterac Valley", "pvp", 0, "", 40, 0, false, 30 end
+local avScore = { a = 500, h = 450 }
+C_UIWidgetManager = {
+  GetTopCenterWidgetSetID = function() return 1 end,
+  GetAllWidgetsBySetID = function() return { { widgetID = 21 } } end,
+  GetDoubleStatusBarWidgetVisualizationInfo = function()
+    return { leftBarMax = 600, leftBarValue = avScore.a, rightBarMax = 600, rightBarValue = avScore.h }
+  end,
+}
+BGT.Update()
+Check(bs.key == "av" and bs.alliance == 500 and bs.horde == 450 and bs.carrierH == nil, "AV: reinforcements read, WSG state reset")
+abClock, avScore.a, avScore.h = abClock + 60, 480, 400
+BGT.Update()
+local ap = BGT.Prediction()
+Check(ap and ap.mode == "drain" and ap.winner == "Alliance" and math.abs(ap.seconds - 480) < 1,
+  "AV: Horde reaches 0 first, Alliance wins in 8:00 (" .. tostring(ap and ap.seconds) .. ")")
+ns.ABWindow.Refresh()
+Check(UIWidgetTopCenterContainerFrame.alpha == 0, "AV: window shown")
+
+-- Enemy healers: a talent marks at once; 4 heals in 60 s mark too; friends never.
+local HE = ns.Healers
+HE.Clear()
+HE.OnCombatEvent("SPELL_CAST_SUCCESS", "Holyman-Realm", 0x0548, 20473, "Holy Shock")
+Check(HE.Is("Holyman"), "Healers: Holy Shock marks at once")
+HE.OnCombatEvent("SPELL_CAST_SUCCESS", "Friend", 0x0511, 20473, "Holy Shock")
+Check(not HE.Is("Friend"), "Healers: friends are not marked")
+for i = 1, 4 do
+  abClock = abClock + 3
+  HE.OnCombatEvent("SPELL_CAST_SUCCESS", "Druidy", 0x0548, 5185, "Healing Touch")
+  HE.OnCombatEvent("SPELL_HEAL", "Druidy", 0x0548, 5185, "Healing Touch")
+  if i == 3 then
+    Check(not HE.Is("Druidy"), "Healers: 3 heals are not enough (one heal = 2 log lines, counted once)")
+  end
+end
+Check(HE.Is("Druidy"), "Healers: 4 heals in 60 s mark a healer")
+HE.OnCombatEvent("SPELL_CAST_SUCCESS", "Warry", 0x0548, 12294, "Mortal Strike")
+Check(not HE.Is("Warry"), "Healers: other spells do nothing")
+local plate = New("Frame")
+C_NamePlate = { GetNamePlateForUnit = function() return plate end, GetNamePlates = function() return { plate } end }
+local oldUnitName = UnitName
+UnitName = function() return "Druidy" end
+UnitIsPlayer = function() return true end
+UnitIsEnemy = function() return true end
+ns.HealerMarks.UpdateUnit("nameplate1")
+Check(plate.PVPDetonatorHealer and plate.PVPDetonatorHealer:IsShown(), "Healers: the green cross shows on the name plate")
+ns.DB.SetConfig("healerMarks", false)
+ns.HealerMarks.UpdateAll()
+Check(not plate.PVPDetonatorHealer:IsShown(), "Healers: turned off, the cross hides")
+ns.DB.SetConfig("healerMarks", nil)
+UnitName = oldUnitName
+GetInstanceInfo = function() return "Elwynn", "none", 0, "", 0, 0, false, 0 end
+BGT.Update()
+ns.ArathiBasin.Update()
+Check(not bs.active and UIWidgetTopCenterContainerFrame.alpha == 1, "BG: out of the battleground, the game's bar is back")
+
 -- Every screen again with data.
 for _, id in ipairs({ "overview", "matches", "currency", "rank", "gear" }) do
   ns.Shell.Show(id)

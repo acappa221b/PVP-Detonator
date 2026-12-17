@@ -1,6 +1,17 @@
 # Changelog
 
-## 0.4.0 (first public release)
+## v0.5.0
+
+- **Healer marks**: enemy healers get a small green cross above their name plate in battlegrounds.
+  The addon finds them from the combat log: a healer talent (Holy Shock, Swiftmend, Mana Tide Totem,
+  Power Infusion...) or 4 heals in 60 seconds. `/pvpd healers` turns it on or off.
+- **A window for every battleground**, in the place of the game's score bar, with the same 3 styles:
+  - Warsong Gulch: the captures and who carries each flag.
+  - Alterac Valley, Darkspear Islands and the others: the two scores, who will win and in how much
+    time (from the speed of the last 3 minutes).
+- `/pvpd bgdebug` shows what the game gives in a battleground (for bug reports).
+
+## v0.4.0 (first public release)
 
 - **Arathi Basin window**: who will win, the points of each team, the time left and the 5 bases
   (a base under assault blinks). It takes the place of the game's score bar. 3 styles: click the

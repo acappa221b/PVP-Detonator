@@ -10,7 +10,7 @@ globals = {
 }
 
 read_globals = {
-  "CreateFrame", "CreateFont", "GetTime", "C_Map", "UIParent", "GameTooltip", "Minimap", "GameFontHighlight", "DEFAULT_CHAT_FRAME",
+  "CreateFrame", "CreateFont", "GetTime", "C_Map", "bit", "UIParent", "GameTooltip", "Minimap", "GameFontHighlight", "DEFAULT_CHAT_FRAME",
   "C_Timer", "C_Item", "C_Container", "C_CurrencyInfo", "C_AddOns", "Enum", "ITEM_QUALITY_COLORS", "SOUNDKIT",
   "GetLocale", "GetRealmName", "UnitName", "GetCursorPosition", "GetRealZoneText", "GetCoinTextureString",
   "IsModifiedClick", "ChatEdit_InsertLink", "PlaySound", "hooksecurefunc", "date", "time",

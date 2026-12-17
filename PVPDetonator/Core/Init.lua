@@ -79,6 +79,10 @@ local function Slash(msg)
     ns.ABWindow.Toggle()
   elseif msg == "abstyle" then
     ns.ABWindow.NextStyle()
+  elseif msg == "healers" then
+    ns.HealerMarks.Toggle()
+  elseif msg == "bgdebug" then
+    ns.Battlegrounds.Debug(function(line) ns.Util.Print(line) end)
   elseif msg == "abdebug" then
     ns.ArathiBasin.Debug(function(line) ns.Util.Print(line) end)
   elseif msg == "scan" then
