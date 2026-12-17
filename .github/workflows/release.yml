@@ -1,0 +1,37 @@
+name: Release
+
+# A "v*" tag (for example v0.4.1) packages the addon and sends it to CurseForge.
+# The project comes from "## X-Curse-Project-ID" in PVPDetonator/PVPDetonator.toc.
+# Needs the repository secret CF_API_KEY (a CurseForge API token).
+# The packager also makes the GitHub release page, with the zip.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Luacheck
+        uses: nebularg/actions-luacheck@d4137dd840545b28521ed21931e06913d93c0bc1 # v1 (v1.1.2)
+        with:
+          args: --no-color -q PVPDetonator
+
+      - name: Package and upload
+        uses: BigWigsMods/packager@e50a250f8705041e40f2fa1ddcb280a686d65aa0 # v2 (v2.6.1)
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
