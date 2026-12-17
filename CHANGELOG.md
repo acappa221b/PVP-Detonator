@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.5.1
+## v0.5.2
 
 Fix: the game warned that PvP Detonator used too much CPU (at login and in battlegrounds).
 
