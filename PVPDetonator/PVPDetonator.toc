@@ -5,11 +5,12 @@
 ## Author: acappa221b
 ## Version: 0.4.0
 ## X-License: GPL-3.0
+## X-Website: https://github.com/acappa221b/PVP-Detonator
 ## X-Category: PvP
 ## AllowLoadGameType: forever
 ## SavedVariables: PVPDETONATOR_DB
 ## OptionalDeps: AtlasLootClassic, AtlasLoot, ForeverAtlas, NeedRoll, SpecBisTooltip
-## IconTexture: Interface\Icons\INV_BannerPVP_02
+## IconTexture: Interface\AddOns\PVPDetonator\Media\Icon
 ## AddonCompartmentFunc: PVPDetonator_OnCompartmentClick
 ## AddonCompartmentFuncOnEnter: PVPDetonator_OnCompartmentEnter
 ## AddonCompartmentFuncOnLeave: PVPDetonator_OnCompartmentLeave

@@ -1,0 +1,19 @@
+package-as: PVPDetonator
+
+# The addon lives in the PVPDetonator/ subfolder of this repo.
+# The packager wraps the repo as PVPDetonator/, so we move the inner folder up.
+move-folders:
+  PVPDetonator/PVPDetonator: PVPDetonator
+
+ignore:
+  - README.md
+  - CURSEFORGE.md
+  - .luacheckrc
+  - tools
+  - assets
+
+enable-nolib-creation: no
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
