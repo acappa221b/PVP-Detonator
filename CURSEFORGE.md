@@ -19,12 +19,10 @@ Copy each part into the CurseForge "Create project" form.
 | First file | the `PVPDetonator` folder in a zip (`PVPDetonator-0.4.0.zip`), release type "Release" |
 | Changelog | the 0.4.0 part of `CHANGELOG.md` |
 
-After CurseForge gives the project ID, add these two lines to `PVPDetonator/PVPDetonator.toc`:
+CurseForge project ID: **1882459** (already in `PVPDetonator/PVPDetonator.toc`).
 
-```
-## X-Curse-Project-ID: <the ID>
-## X-Website: https://www.curseforge.com/projects/<the ID>
-```
+New versions: push a tag like `v0.4.1`. `.github/workflows/release.yml` packages the addon and sends it
+to CurseForge (repository secret `CF_API_KEY`).
 
 ## Description (English, paste as Markdown)
 

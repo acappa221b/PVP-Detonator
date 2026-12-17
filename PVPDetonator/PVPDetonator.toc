@@ -5,7 +5,8 @@
 ## Author: acappa221b
 ## Version: 0.4.0
 ## X-License: GPL-3.0
-## X-Website: https://github.com/acappa221b/PVP-Detonator
+## X-Curse-Project-ID: 1882459
+## X-Website: https://www.curseforge.com/projects/1882459
 ## X-Category: PvP
 ## AllowLoadGameType: forever
 ## SavedVariables: PVPDETONATOR_DB
