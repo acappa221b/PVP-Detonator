@@ -99,6 +99,7 @@ local function RunTimers()
 end
 
 ---------------------------------------------------------------- fake API
+function debugprofilestop() return os.clock() * 1000 end
 function GetLocale() return locale end
 function GetBuildInfo() return "1.60.1", "99999", "Dec 2026", 16001 end
 function GetRealmName() return "TestRealm" end
@@ -190,6 +191,15 @@ Fire("ADDON_LOADED", "PVPDetonator")
 Fire("PLAYER_LOGIN")
 RunTimers()
 Check(PVPDETONATOR_DB and ns.DB.char, "saved data made")
+-- Login stays light: the BiS data is still in pieces; one piece compiles at a time.
+Check(type(ns.BiSChunks) == "table" and #ns.BiSChunks >= 30 and not ns.BiS.Loaded() and ns.BiSData == nil,
+  "BiS: data still in pieces after login")
+ns.BiS.LoadNext()
+Check(ns.BiSData and ns.BiSData.specs and ns.BiSChunks and ns.BiSChunks[1] == false, "BiS: one piece compiled (the lists)")
+Check(ns.BiS.HasData() and ns.BiSChunks ~= nil, "BiS: HasData does not compile the rest")
+local cpuNames = {}
+for _, row in ipairs(ns.Events.Top(50)) do cpuNames[row.name] = row end
+Check(cpuNames["PLAYER_LOGIN"] and cpuNames["PLAYER_LOGIN"].calls >= 1, "cpu: handlers are timed")
 Check(ns.Currency.HonorSummary().have == 1000, "honor read (1000)")
 Check(ns.Rank.Info().rank == 7, "rank read (7)")
 Check(ns.Rank.Info().rp == 8400 + math.floor(0.4 * 1800 + 0.5), "RP estimate")
@@ -526,6 +536,8 @@ end
 Check(HE.Is("Druidy"), "Healers: 4 heals in 60 s mark a healer")
 HE.OnCombatEvent("SPELL_CAST_SUCCESS", "Warry", 0x0548, 12294, "Mortal Strike")
 Check(not HE.Is("Warry"), "Healers: other spells do nothing")
+ns.Healers.Refresh()
+Check(ns.Healers.Active(), "Healers: active in a battleground (worked out on zone change)")
 local plate = New("Frame")
 C_NamePlate = { GetNamePlateForUnit = function() return plate end, GetNamePlates = function() return { plate } end }
 local oldUnitName = UnitName
@@ -535,11 +547,14 @@ UnitIsEnemy = function() return true end
 ns.HealerMarks.UpdateUnit("nameplate1")
 Check(plate.PVPDetonatorHealer and plate.PVPDetonatorHealer:IsShown(), "Healers: the green cross shows on the name plate")
 ns.DB.SetConfig("healerMarks", false)
+ns.Healers.Refresh()
 ns.HealerMarks.UpdateAll()
 Check(not plate.PVPDetonatorHealer:IsShown(), "Healers: turned off, the cross hides")
 ns.DB.SetConfig("healerMarks", nil)
 UnitName = oldUnitName
 GetInstanceInfo = function() return "Elwynn", "none", 0, "", 0, 0, false, 0 end
+ns.Healers.Refresh()
+Check(not ns.Healers.Active(), "Healers: off outside battlegrounds")
 BGT.Update()
 ns.ArathiBasin.Update()
 Check(not bs.active and UIWidgetTopCenterContainerFrame.alpha == 1, "BG: out of the battleground, the game's bar is back")

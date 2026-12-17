@@ -61,12 +61,90 @@ local ITEM_SLOT = {
 local ARMOR = { c = "ARMOR_CLOTH", l = "ARMOR_LEATHER", m = "ARMOR_MAIL", p = "ARMOR_PLATE" }
 local STANDING = { "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted" }
 
+---------------------------------------------------------------- loading the data
+-- Data/BiS.lua holds the data as pieces of code in strings (ns.BiSChunks, see tools/chunk_bis.lua):
+-- cheap at login. We compile one piece per frame some seconds after login, out of combat. When the
+-- data is needed before that (the Gear screen), the rest is compiled at once.
+local nextChunk = 1
+
+local function Compile(code, i)
+  local compile = rawget(_G, "loadstring") or load
+  local fn, err = compile(code, "PVPDetonator BiS " .. i)
+  if fn then
+    local ok, runErr = pcall(fn, ns)
+    if not ok and ns.Debug then
+      ns.Debug("BiS piece " .. i .. ": " .. tostring(runErr))
+    end
+  elseif ns.Debug then
+    ns.Debug("BiS piece " .. i .. ": " .. tostring(err))
+  end
+end
+
+-- Compiles the next piece. Returns true when every piece is in.
+function BiS.LoadNext()
+  local chunks = ns.BiSChunks
+  if not chunks then
+    return true
+  end
+  local code = chunks[nextChunk]
+  if code then
+    chunks[nextChunk] = false -- the string can go: its tables are made
+    Compile(code, nextChunk)
+    nextChunk = nextChunk + 1
+  end
+  if nextChunk > #chunks then
+    ns.BiSChunks = nil
+    return true
+  end
+  return false
+end
+
+function BiS.LoadAll()
+  while not BiS.LoadNext() do
+  end
+end
+
+function BiS.Loaded()
+  return ns.BiSChunks == nil
+end
+
 local function Data()
+  if ns.BiSChunks then
+    BiS.LoadAll()
+  end
   return ns.BiSData
 end
 
+-- After login: one piece per frame, waiting while you fight.
+local loader = CreateFrame("Frame")
+local function StartLoader()
+  if not ns.BiSChunks then
+    return
+  end
+  loader:SetScript("OnUpdate", function(self)
+    if InCombatLockdown and InCombatLockdown() then
+      return
+    end
+    local clock = rawget(_G, "debugprofilestop")
+    local start = clock and clock()
+    local done = BiS.LoadNext()
+    if start then
+      ns.Events.AddCost("BiS data loading", clock() - start)
+    end
+    if done then
+      self:SetScript("OnUpdate", nil)
+    end
+  end)
+end
+ns.Events.On("Ready", function()
+  ns.Events.After(5, StartLoader, "bis loader")
+end)
+
 function BiS.HasData()
-  local D = Data()
+  if ns.BiSChunks then
+    return true
+  end
+  local D = ns.BiSData
   return D ~= nil and D.lists ~= nil
 end
 

@@ -307,9 +307,15 @@ local function Build()
   frame.Style = style
 
   -- Blink assaulted bases; show the style button while the mouse is here.
-  local acc = 0
+  -- 20 times a second is enough for a soft blink (not every frame).
+  local acc, wait = 0, 0
   frame:SetScript("OnUpdate", function(self, elapsed)
     acc = acc + (elapsed or 0)
+    wait = wait + (elapsed or 0)
+    if wait < 0.05 then
+      return
+    end
+    wait = 0
     local alpha = 0.3 + 0.7 * math.abs(math.sin(acc * 3))
     for _, layer in pairs(self.layers) do
       for _, part in ipairs(layer.dots or layer.names or {}) do

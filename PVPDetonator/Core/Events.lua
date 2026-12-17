@@ -1,4 +1,7 @@
 -- PvP Detonator: events. Our own messages (On/Fire) and the game's events (OnGame).
+--
+-- Every handler is timed (debugprofilestop, a cheap clock in milliseconds): /pvpd cpu lists what
+-- used the most time, to find what makes the game slow.
 local _, ns = ...
 
 local Events = {}
@@ -7,6 +10,36 @@ ns.Events = Events
 local own = {}
 local game = {}
 local frame = CreateFrame("Frame")
+
+local clock = rawget(_G, "debugprofilestop")
+Events.cost = {} -- [name] = { ms = total, calls = n, max = longest }
+
+local function Cost(name, ms)
+  local c = Events.cost[name]
+  if not c then
+    c = { ms = 0, calls = 0, max = 0 }
+    Events.cost[name] = c
+  end
+  c.ms = c.ms + ms
+  c.calls = c.calls + 1
+  if ms > c.max then
+    c.max = ms
+  end
+end
+Events.AddCost = Cost
+
+-- Runs fn(...) and adds its time to `name`. Errors go to the debug log.
+local function Run(name, fn, ...)
+  local start = clock and clock()
+  local ok, err = pcall(fn, ...)
+  if start then
+    Cost(name, clock() - start)
+  end
+  if not ok and ns.Debug then
+    ns.Debug(name .. ": " .. tostring(err))
+  end
+end
+Events.Run = Run
 
 -- Our own message: every listener runs; an error in one does not stop the others.
 function Events.On(name, fn)
@@ -20,10 +53,7 @@ function Events.Fire(name, ...)
     return
   end
   for _, fn in ipairs(list) do
-    local ok, err = pcall(fn, ...)
-    if not ok and ns.Debug then
-      ns.Debug("event " .. name .. ": " .. tostring(err))
-    end
+    Run("msg " .. name, fn, ...)
   end
 end
 
@@ -42,17 +72,19 @@ frame:SetScript("OnEvent", function(_, name, ...)
     return
   end
   for _, fn in ipairs(list) do
-    local ok, err = pcall(fn, ...)
-    if not ok and ns.Debug then
-      ns.Debug(name .. ": " .. tostring(err))
-    end
+    Run(name, fn, ...)
   end
 end)
 
 -- Runs fn after `seconds` (C_Timer when the client has it, else a small frame timer).
-function Events.After(seconds, fn)
+-- `label` names it in /pvpd cpu.
+function Events.After(seconds, fn, label)
+  local name = "timer " .. (label or "?")
+  local function Fire()
+    Run(name, fn)
+  end
   if C_Timer and C_Timer.After then
-    C_Timer.After(seconds, fn)
+    C_Timer.After(seconds, Fire)
     return
   end
   local timer = CreateFrame("Frame")
@@ -61,7 +93,25 @@ function Events.After(seconds, fn)
     left = left - (delta or 0)
     if left <= 0 then
       self:SetScript("OnUpdate", nil)
-      fn()
+      Fire()
     end
   end)
+end
+
+-- The handlers that used the most time since login (or the last reset): { { name, ms, calls, max } }.
+function Events.Top(count)
+  local list = {}
+  for name, c in pairs(Events.cost) do
+    list[#list + 1] = { name = name, ms = c.ms, calls = c.calls, max = c.max }
+  end
+  table.sort(list, function(a, b) return a.ms > b.ms end)
+  local out = {}
+  for i = 1, math.min(count or 10, #list) do
+    out[i] = list[i]
+  end
+  return out
+end
+
+function Events.ResetCost()
+  Events.cost = {}
 end

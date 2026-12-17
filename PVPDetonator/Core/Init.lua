@@ -79,7 +79,14 @@ local function Slash(msg)
     ns.ABWindow.Toggle()
   elseif msg == "abstyle" then
     ns.ABWindow.NextStyle()
-  elseif msg == "healers" then
+  elseif msg == "cpu reset" then
+    ns.Events.ResetCost()
+    ns.Util.Print(L["CPU_RESET"])
+  elseif msg == "cpu" then
+    ns.Util.Print(L["CPU_TITLE"])
+    for _, row in ipairs(ns.Events.Top(10)) do
+      ns.Util.Print(string.format("  %s: %.0f ms, %d calls, max %.1f ms", row.name, row.ms, row.calls, row.max))
+    end  elseif msg == "healers" then
     ns.HealerMarks.Toggle()
   elseif msg == "bgdebug" then
     ns.Battlegrounds.Debug(function(line) ns.Util.Print(line) end)

@@ -348,7 +348,7 @@ local looping = false
 local function Loop()
   AB.Update()
   if state.active then
-    ns.Events.After(1, Loop)
+    ns.Events.After(1, Loop, "ab")
   else
     looping = false
   end
@@ -366,7 +366,7 @@ end
 
 for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "UPDATE_BATTLEFIELD_STATUS" }) do
   ns.Events.OnGame(event, function()
-    ns.Events.After(1, AB.Start)
+    ns.Events.After(1, AB.Start, "ab start")
   end)
 end
 ns.Events.On("Ready", AB.Start)

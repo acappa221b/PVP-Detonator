@@ -245,7 +245,7 @@ end
 
 for _, event in ipairs({ "UPDATE_BATTLEFIELD_STATUS", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA" }) do
   ns.Events.OnGame(event, function()
-    ns.Events.After(1, Check)
+    ns.Events.After(1, Check, "matches")
   end)
 end
 ns.Events.OnGame("UPDATE_BATTLEFIELD_SCORE", ReadEnd)

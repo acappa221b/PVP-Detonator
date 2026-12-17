@@ -126,10 +126,21 @@ local function CurrencyInfo(id)
   return Call(C_CurrencyInfo.GetCurrencyInfo, id)
 end
 
+-- A search that found nothing is not done again for a minute (the currency list is long, and Honor
+-- changes many times a minute in a battleground).
+local lastSearch
 local function FindHonorID()
   if honorID then
     return honorID
   end
+  if Compat.honorListIndex then
+    return nil -- found in the list without an ID: GetHonor reads it by its place
+  end
+  local now = time()
+  if lastSearch and now - lastSearch < 60 then
+    return nil
+  end
+  lastSearch = now
   for _, id in ipairs(Compat.HONOR_IDS) do
     local info = CurrencyInfo(id)
     if info and type(info.name) == "string" and HONOR_NAMES[info.name:lower()] then

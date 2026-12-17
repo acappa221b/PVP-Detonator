@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.5.1
+
+Fix: the game warned that PvP Detonator used too much CPU (at login and in battlegrounds).
+
+- Login: the BiS data (9,000+ items) now loads in small pieces after login, one per frame, out of
+  combat. Login work is about 10 times smaller.
+- Battlegrounds: the healer marks listen to the combat log only inside battlegrounds, with the least
+  work per line. Honor is read once per burst of kills, and the Honor search runs at most once a
+  minute. Warsong Gulch asks for the scoreboard every 10 seconds, not every second.
+- The rank watcher no longer looks at every window of the game. The battleground window animates
+  20 times a second, not every frame.
+- New: `/pvpd cpu` shows the time each part of the addon used (to find a slow part).
+
 ## v0.5.0
 
 - **Healer marks**: enemy healers get a small green cross above their name plate in battlegrounds.

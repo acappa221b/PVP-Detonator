@@ -327,6 +327,7 @@ local function Reset()
   state.timer, state.timerAt = nil, nil
   state.carrierA, state.carrierH = nil, nil
   state.readScores = false
+  state.askedAt = nil
   history.Alliance, history.Horde = {}, {}
   for k in pairs(roster) do
     roster[k] = nil
@@ -363,8 +364,13 @@ function BG.Update()
   if scores and scores.timer then
     state.timer, state.timerAt = scores.timer, t
   end
-  if key == "wsg" then
-    ReadRoster()
+  -- The scoreboard (the names of the flag carriers): asked for every 10 seconds; it comes back with
+  -- UPDATE_BATTLEFIELD_SCORE. Asking every second makes the whole UI work for nothing.
+  if key == "wsg" and (not state.askedAt or t - state.askedAt >= 10) then
+    state.askedAt = t
+    if not next(roster) then
+      ReadRoster()
+    end
     Call(rawget(_G, "RequestBattlefieldScoreData"))
   end
   ns.Events.Fire("BattlegroundChanged")
@@ -374,7 +380,7 @@ local looping = false
 local function Loop()
   BG.Update()
   if state.active then
-    ns.Events.After(1, Loop)
+    ns.Events.After(1, Loop, "bg")
   else
     looping = false
   end
@@ -393,7 +399,7 @@ end
 
 for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "UPDATE_BATTLEFIELD_STATUS" }) do
   ns.Events.OnGame(event, function()
-    ns.Events.After(1, BG.Start)
+    ns.Events.After(1, BG.Start, "bg start")
   end)
 end
 ns.Events.On("Ready", BG.Start)

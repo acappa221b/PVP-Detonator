@@ -116,7 +116,7 @@ local function ReadMarksSoon()
   ns.Events.After(0.5, function()
     pending = false
     ReadMarks()
-  end)
+  end, "marks")
 end
 
 -- Totals for the screens.
@@ -178,12 +178,22 @@ ns.Events.On("Ready", function()
   ReadHonor()
   ReadMarks()
 end)
-for _, event in ipairs({ "CURRENCY_DISPLAY_UPDATE", "HONOR_CURRENCY_UPDATE", "PLAYER_PVP_KILLS_CHANGED" }) do
-  ns.Events.OnGame(event, ReadHonor)
+-- Honor events come in bursts in a battleground (every kill): read once, a moment after.
+local honorPending = false
+local function ReadHonorSoon()
+  if honorPending then
+    return
+  end
+  honorPending = true
+  ns.Events.After(0.5, function()
+    honorPending = false
+    ReadHonor()
+  end, "honor")
 end
-ns.Events.OnGame("CHAT_MSG_COMBAT_HONOR_GAIN", function()
-  ns.Events.After(0.3, ReadHonor)
-end)
+for _, event in ipairs({ "CURRENCY_DISPLAY_UPDATE", "HONOR_CURRENCY_UPDATE", "PLAYER_PVP_KILLS_CHANGED",
+  "CHAT_MSG_COMBAT_HONOR_GAIN" }) do
+  ns.Events.OnGame(event, ReadHonorSoon)
+end
 ns.Events.OnGame("BAG_UPDATE_DELAYED", ReadMarksSoon)
 ns.Events.OnGame("BAG_UPDATE", ReadMarksSoon)
 ns.Events.OnGame("BANKFRAME_CLOSED", ReadMarksSoon)

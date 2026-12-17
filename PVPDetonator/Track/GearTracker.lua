@@ -346,7 +346,7 @@ local function ScanSoon()
   ns.Events.After(1, function()
     pending = false
     Scan()
-  end)
+  end, "gear scan")
 end
 
 ns.Events.On("Ready", Scan)

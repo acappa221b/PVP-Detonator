@@ -90,6 +90,7 @@ ns.Events.On("HealersChanged", Marks.UpdateAll)
 function Marks.Toggle()
   local on = ns.DB.Config("healerMarks") == false
   ns.DB.SetConfig("healerMarks", on)
+  ns.Healers.Refresh()
   ns.Util.Print(on and ns.L["HEALERS_ON"] or ns.L["HEALERS_OFF"])
   Marks.UpdateAll()
 end

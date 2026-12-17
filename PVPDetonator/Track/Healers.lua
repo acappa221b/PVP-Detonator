@@ -83,8 +83,11 @@ function Healers.Enabled()
   return ns.DB.Config("healerMarks") ~= false
 end
 
--- On in battlegrounds; everywhere when the option "healerAnywhere" is on.
-function Healers.Active()
+-- On in battlegrounds; everywhere when the option "healerAnywhere" is on. Worked out when the zone
+-- or the option changes (Healers.Refresh), never per combat log line.
+local active = false
+
+local function WorkOutActive()
   if not Healers.Enabled() then
     return false
   end
@@ -97,6 +100,10 @@ function Healers.Active()
     ok, _, instanceType = pcall(getter)
   end
   return ok and instanceType == "pvp"
+end
+
+function Healers.Active()
+  return active
 end
 
 local function Short(name)
@@ -163,19 +170,38 @@ function Healers.Clear()
   ns.Events.Fire("HealersChanged")
 end
 
-ns.Events.OnGame("COMBAT_LOG_EVENT_UNFILTERED", function()
-  if not Healers.Active() then
-    return
+-- The combat log: its own frame, listening only while the marks are active (a battleground has
+-- thousands of lines a minute). The line is dropped at once unless it is a cast or a heal.
+local logFrame = CreateFrame("Frame")
+local getInfo = rawget(_G, "CombatLogGetCurrentEventInfo")
+local WANTED = { SPELL_CAST_SUCCESS = true, SPELL_HEAL = true, SPELL_AURA_APPLIED = true }
+local clock = rawget(_G, "debugprofilestop")
+logFrame:SetScript("OnEvent", function()
+  local start = clock and clock()
+  local _, subevent, _, _, sourceName, sourceFlags, _, _, _, _, _, spellID, spellName = getInfo()
+  if WANTED[subevent] then
+    Healers.OnCombatEvent(subevent, sourceName, sourceFlags, spellID, spellName)
   end
-  local info = rawget(_G, "CombatLogGetCurrentEventInfo")
-  if type(info) ~= "function" then
-    return
+  if start then
+    ns.Events.AddCost("COMBAT_LOG (healers)", clock() - start)
   end
-  local _, subevent, _, _, sourceName, sourceFlags, _, _, _, _, _, spellID, spellName = info()
-  Healers.OnCombatEvent(subevent, sourceName, sourceFlags, spellID, spellName)
 end)
 
--- A new battleground: a new list.
+function Healers.Refresh()
+  local now = WorkOutActive()
+  if now and type(getInfo) == "function" then
+    pcall(logFrame.RegisterEvent, logFrame, "COMBAT_LOG_EVENT_UNFILTERED")
+  else
+    pcall(logFrame.UnregisterEvent, logFrame, "COMBAT_LOG_EVENT_UNFILTERED")
+  end
+  active = now
+end
+Healers.logFrame = logFrame
+
+-- A new zone: a new list, and on or off.
 ns.Events.OnGame("PLAYER_ENTERING_WORLD", function()
   Healers.Clear()
+  Healers.Refresh()
 end)
+ns.Events.OnGame("ZONE_CHANGED_NEW_AREA", Healers.Refresh)
+ns.Events.On("Ready", Healers.Refresh)

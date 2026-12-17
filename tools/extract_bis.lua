@@ -276,3 +276,6 @@ for _, id in ipairs(itemIds) do
 end
 f:close()
 print("specs", #ids, "items", count)
+-- The game loads the data in pieces (see tools/chunk_bis.lua).
+local here = (arg[0]:match("^(.*[/\\])") or "")
+dofile(here .. "chunk_bis.lua")(out, out)

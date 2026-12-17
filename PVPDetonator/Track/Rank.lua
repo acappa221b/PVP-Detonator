@@ -259,17 +259,10 @@ end
 local CANDIDATES = { "PVPFrame", "PVPUIFrame", "PVPParentFrame", "HonorFrame", "PVPHonorFrame", "PVPRankFrame",
   "CharacterFrame" }
 
--- The watcher: every 2 seconds, look for a shown PvP window (a frame of UIParent with "PVP", "PvP"
--- or "Honor" in its name) and read it. Once found, we only check that frame.
+-- The watcher: every 2 seconds, look for a shown PvP window (only the windows we know by name) and
+-- read it. Once found, we only check that frame. Never every frame of the game: too slow.
 local known -- the PvP window we found
 local lastScan = 0
-local function IsPvPName(name)
-  if type(name) ~= "string" then
-    return false
-  end
-  local lower = name:lower()
-  return lower:find("pvp", 1, true) or lower:find("honor", 1, true) or lower:find("rank", 1, true)
-end
 
 -- /pvpd scan found the rank text in this frame: keep its window (the child of UIParent) for the
 -- watcher, and its name for the next sessions.
@@ -287,7 +280,7 @@ function Rank.Learn(frame)
 end
 
 local function Watch()
-  ns.Events.After(2, Watch)
+  ns.Events.After(2, Watch, "rank watch")
   if not ns.DB.char then
     return
   end
@@ -316,18 +309,6 @@ local function Watch()
       known = frame
       lastScan = time()
       return
-    end
-  end
-  if not UIParent or not UIParent.GetChildren then
-    return
-  end
-  for _, frame in ipairs({ UIParent:GetChildren() }) do
-    if frame.IsShown and frame:IsShown() and frame.GetName and IsPvPName(frame:GetName()) then
-      if Rank.ScanFrame(frame) then
-        known = frame
-        lastScan = time()
-        return
-      end
     end
   end
 end
