@@ -1,0 +1,462 @@
+-- PvP Detonator: a fake game client for a smoke test (no game needed).
+-- Run: luajit tools/smoke.lua PVPDetonator [enUS|ptBR]
+-- Loads every file of the TOC like the game, logs in, opens every screen, plays a fake
+-- battleground (win, honor, marks), buys an item, and gets a tracked item. Ends with "ALL OK".
+local dir = arg[1] or "PVPDetonator"
+local locale = arg[2] or "enUS"
+
+---------------------------------------------------------------- fake world state
+local world = {
+  honor = 1000, items = {}, bgStatus = nil, winner = nil, rank = 7, progress = 0.4,
+  merchant = { [1] = { link = "|cffa335ee|Hitem:275240::::::::60:::::|h[Premier Emboldened Wrist Seal]|h|r", honor = 1200 } },
+}
+
+---------------------------------------------------------------- fake frames
+local frames = {}
+local Object = {}
+Object.__index = function(self, key)
+  local v = rawget(Object, key)
+  if v ~= nil then return v end
+  return function() end -- any unknown method: does nothing
+end
+
+local function New(kind, parent)
+  local o = setmetatable({ kind = kind, shown = true, scripts = {}, text = "", parent = parent, w = 100, h = 100 }, Object)
+  frames[#frames + 1] = o
+  return o
+end
+
+function Object:GetObjectType() return self.kind end
+function Object:CreateTexture() return New("Texture", self) end
+function Object:CreateFontString() return New("FontString", self) end
+function Object:SetScript(name, fn) self.scripts[name] = fn end
+function Object:GetScript(name) return self.scripts[name] end
+function Object:HookScript(name, fn)
+  local old = self.scripts[name]
+  self.scripts[name] = function(...) if old then old(...) end fn(...) end
+end
+function Object:Show() self.shown = true if self.scripts.OnShow then self.scripts.OnShow(self) end end
+function Object:Hide() self.shown = false end
+function Object:SetShown(on) if on then self:Show() else self:Hide() end end
+function Object:IsShown() return self.shown end
+function Object:IsVisible() return self.shown end
+function Object:SetText(t) self.text = t == nil and "" or tostring(t) end
+function Object:GetText() return self.text end
+function Object:Insert(t) self.text = self.text .. t end
+function Object:SetFormattedText(f, ...) self.text = string.format(f, ...) end
+function Object:GetStringWidth() return #tostring(self.text) * 6 end
+function Object:SetWidth(w) self.w = w end
+function Object:SetHeight(h) self.h = h end
+function Object:SetSize(w, h) self.w, self.h = w, h end
+function Object:GetWidth() return self.w end
+function Object:GetHeight() return self.h end
+function Object:GetFont() return "font", 12 end
+function Object:GetFrameLevel() return 1 end
+function Object:GetValue() return rawget(self, "value") or 0 end
+function Object:SetValue(v) self.value = v if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self, v) end end
+function Object:HasFocus() return false end
+function Object:IsMouseOver() return false end
+function Object:GetPoint() return "CENTER", nil, "CENTER", 0, 0 end
+function Object:GetCenter() return 100, 100 end
+function Object:GetEffectiveScale() return 1 end
+function Object:RegisterEvent(name) local e = rawget(self, "events") or {} rawset(self, "events", e) e[name] = true end
+
+local eventFrames = {}
+function CreateFrame(kind, name, parent)
+  local f = New(kind, parent)
+  eventFrames[#eventFrames + 1] = f
+  if name then _G[name] = f end
+  return f
+end
+function CreateFont(name) local f = New("Font") _G[name] = f return f end
+UIParent = New("Frame")
+Minimap = New("Frame")
+GameTooltip = New("GameTooltip")
+GameFontHighlight = New("Font")
+UISpecialFrames = {}
+SlashCmdList = {}
+DEFAULT_CHAT_FRAME = { AddMessage = function(_, msg) print("[chat] " .. tostring(msg)) end }
+
+local function Fire(event, ...)
+  for _, f in ipairs(eventFrames) do
+    local e = rawget(f, "events")
+    if e and e[event] and f.scripts.OnEvent then
+      f.scripts.OnEvent(f, event, ...)
+    end
+  end
+end
+
+-- Timers run when we say so.
+local timers = {}
+C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+local function RunTimers()
+  for _ = 1, 10 do
+    local list = timers
+    timers = {}
+    if #list == 0 then return end
+    for _, fn in ipairs(list) do fn() end
+  end
+end
+
+---------------------------------------------------------------- fake API
+function GetLocale() return locale end
+function GetBuildInfo() return "1.60.1", "99999", "Dec 2026", 16001 end
+function GetRealmName() return "TestRealm" end
+function UnitName() return "Tester" end
+function UnitClass() return "Warrior", "WARRIOR" end
+function UnitLevel() return 60 end
+function UnitFactionGroup() return "Horde" end
+function UnitPVPRank() return world.rank + 4 end
+function GetPVPRankInfo(raw) return "Blood Guard", raw end
+function GetPVPRankProgress() return world.progress end
+function GetRealZoneText() return "Warsong Gulch" end
+function GetCursorPosition() return 0, 0 end
+function IsModifiedClick() return false end
+function hooksecurefunc(name, fn)
+  local old = _G[name]
+  _G[name] = function(...) local a, b, c = old(...) fn(...) return a, b, c end
+end
+function date(f, t) return os.date(f, t) end
+function time() return os.time() end
+C_CurrencyInfo = {
+  GetCurrencyInfo = function(id)
+    if id == 1901 then return { name = "Honor", quantity = world.honor, maxQuantity = 25000, iconFileID = 1455894 } end
+  end,
+}
+C_AddOns = {
+  GetAddOnMetadata = function() return "0.1.0" end,
+  IsAddOnLoaded = function(n) return n == "AtlasLootClassic" end,
+  GetNumAddOns = function() return 2 end,
+  GetAddOnInfo = function(i) if i == 1 then return "PVPDetonator", "PvP Detonator" end return "AtlasLootClassic", "|cff00ff00AtlasLoot|r" end,
+}
+AtlasLootClassicDB = { global = { Addons = { Favourites = { lists = { list1 = { [19364] = true, [12345] = "note" } } } } } }
+local ITEMS = {
+  [275240] = { "Premier Emboldened Wrist Seal", 4, "", 0, 0, "INVTYPE_NON_EQUIP_IGNORE", 15, 0 },
+  [274444] = { "Greater Insignia of the Horde", 4, "INVTYPE_TRINKET", 4, 0 },
+  [19364] = { "Ashkandi", 4, "INVTYPE_2HWEAPON", 2, 8 },
+  [20558] = { "Warsong Gulch Mark of Honor", 1, "", 15, 0 },
+}
+function GetItemInfo(id)
+  id = tonumber(id) or tonumber(tostring(id):match("item:(%d+)"))
+  local d = ITEMS[id]
+  if not d then return nil end
+  return d[1], "|cffa335ee|Hitem:" .. id .. "|h[" .. d[1] .. "]|h|r", d[2], 60, 60, "Armor", "Misc", 1, d[3], 134400, 0, d[4], d[5]
+end
+function GetItemIcon() return 134400 end
+function GetItemCount(id) return world.items[id] or 0 end
+C_Container = {
+  GetContainerNumSlots = function(bag) return bag == 0 and 1 or 0 end,
+  GetContainerItemLink = function() if (world.items[20558] or 0) > 0 then return "|cffffffff|Hitem:20558|h[Warsong Gulch Mark of Honor]|h|r" end end,
+  GetContainerItemInfo = function() return { stackCount = world.items[20558] or 0 } end,
+}
+function GetInventoryItemLink() return nil end
+function GetMaxBattlefieldID() return 1 end
+function GetBattlefieldStatus() if world.bgStatus then return world.bgStatus, "Warsong Gulch" end return "none" end
+function GetBattlefieldWinner() return world.winner end
+function GetBattlefieldInstanceRunTime() return 754000 end
+function GetNumBattlefieldScores() return 1 end
+function GetBattlefieldScore() return "Tester", 5, 22, 3, 400 end
+function GetMerchantItemLink(i) return world.merchant[i].link end
+function GetMerchantItemInfo() return "x", 134400, 0, 1 end
+function GetMerchantItemCostInfo() return 1 end
+function GetMerchantItemCostItem(i) return 1455894, world.merchant[i].honor, "|Hcurrency:1901|h[Honor]|h", "Honor" end
+world.quest = { title = "", items = {} }
+function GetTitleText() return world.quest.title end
+function GetNumQuestItems() return #world.quest.items end
+function GetQuestItemInfo(_, i) local q = world.quest.items[i] return q[1], 134400, q[2] end
+function GetQuestItemLink() return nil end
+function GetQuestReward() end
+function BuyMerchantItem() C_Timer.After(0.2, function() world.honor = world.honor - 1200 world.items[275240] = 1 end) end
+
+---------------------------------------------------------------- load the TOC
+local ns = {}
+local toc = assert(io.open(dir .. "/PVPDetonator.toc", "r"))
+for line in toc:lines() do
+  line = line:gsub("\r", "")
+  if line ~= "" and not line:match("^##") and not line:match("^#") then
+    local path = dir .. "/" .. line:gsub("\\", "/")
+    local chunk = assert(loadfile(path))
+    chunk("PVPDetonator", ns)
+  end
+end
+toc:close()
+
+local function Check(cond, msg)
+  if not cond then error("FAILED: " .. msg, 2) end
+  print("ok  " .. msg)
+end
+
+Fire("ADDON_LOADED", "PVPDetonator")
+Fire("PLAYER_LOGIN")
+RunTimers()
+Check(PVPDETONATOR_DB and ns.DB.char, "saved data made")
+Check(ns.Currency.HonorSummary().have == 1000, "honor read (1000)")
+Check(ns.Rank.Info().rank == 7, "rank read (7)")
+Check(ns.Rank.Info().rp == 8400 + math.floor(0.4 * 1800 + 0.5), "RP estimate")
+
+-- Every screen opens.
+for _, id in ipairs({ "overview", "matches", "currency", "rank", "gear" }) do
+  ns.Shell.Show(id)
+  RunTimers()
+  Check(ns.Shell.selected == id, "screen " .. id .. " opens")
+end
+
+-- A battleground: in, win, honor and marks, out.
+world.bgStatus = "active"
+Fire("UPDATE_BATTLEFIELD_STATUS")
+RunTimers()
+Check(ns.Matches.Current() ~= nil, "match started")
+world.honor = world.honor + 400
+Fire("CURRENCY_DISPLAY_UPDATE")
+world.winner = 0 -- Horde
+Fire("UPDATE_BATTLEFIELD_SCORE")
+world.bgStatus = nil
+Fire("UPDATE_BATTLEFIELD_STATUS")
+RunTimers()
+world.items[20558] = 3
+Fire("BAG_UPDATE_DELAYED")
+RunTimers()
+local match = ns.Matches.List()[1]
+Check(match and match.result == "win", "match saved as a win")
+Check(match.honor == 400, "match honor 400")
+Check(match.marks.wsg == 3, "match got 3 WSG marks")
+Check(ns.Matches.Summary().wins == 1, "summary wins 1")
+Check(ns.Currency.MarkSummary("wsg").have == 3, "WSG marks counted")
+
+-- A purchase with Honor, then tracking it shows it as obtained.
+ns.GearTracker.Toggle(274444)
+BuyMerchantItem(1, 1)
+RunTimers()
+Check(#ns.Purchases.List() == 1 and ns.Purchases.List()[1].honor == 1200, "purchase saved with 1200 honor")
+Check(ns.Purchases.Summary().honorOwned == 1200, "invested in owned gear 1200")
+world.items[274444] = 1
+Fire("BAG_UPDATE_DELAYED")
+RunTimers()
+Check(ns.GearTracker.State(274444) == "have", "tracked trinket is green (have)")
+world.items[275240] = 0
+Check(ns.Purchases.Summary().honorOwned == 0, "deleted item no longer counts as invested")
+
+-- Loot addon lists and text import.
+local n = 0 for _ in pairs(ns.LootAddons.ReadLists()) do n = n + 1 end
+Check(n == 2 and ns.DB.char.imported[19364] ~= nil, "read 2 items from AtlasLoot favourites (at login)")
+Check(ns.GearTracker.AddFromText("i:19364,i:20558", true) == 2, "import text adds 2")
+Check(#ns.LootAddons.Detect() == 1, "AtlasLoot detected")
+
+-- Mark quests: one seen by its required items, one by its title, old ones typed in.
+world.quest = { title = "Conquering Arathi Basin", items = { { "Arathi Basin Mark of Honor", 3 } } }
+Fire("QUEST_COMPLETE")
+Fire("QUEST_TURNED_IN", 8392)
+local ab = ns.Currency.MarkSummary("ab")
+Check(ab.quests == 1 and ab.questMarks == 3, "AB quest turn-in counted (3 marks)")
+world.quest = { title = "Invaders of Alterac Valley", items = {} }
+Fire("QUEST_COMPLETE")
+GetQuestReward(1)
+RunTimers()
+Check(ns.Currency.MarkSummary("av").quests == 1, "AV quest counted by title and Complete click")
+
+SlashCmdList.PVPDETONATOR("quests")
+
+-- Rank from the game's PvP window (the old API gives rank 0 on WoW: Forever).
+world.rank, world.progress = 0, nil
+local window = New("Frame")
+local texts = { "Season 1", "Rank 2 - Grunt", "Rank Points: 225 / 1050", "Total Rank Progress: 1875 / 16600",
+  "Cap increase this week: 4450", "Next Rewards at Rank 3" }
+function window:GetRegions()
+  local out = {}
+  for _, t in ipairs(texts) do local fs = New("FontString") fs.text = t out[#out + 1] = fs end
+  return unpack(out)
+end
+Check(ns.Rank.ParseTexts({ "Rank 3" }) == nil, "spell 'Rank 3' is not a PvP rank")
+local colored = ns.Rank.ParseTexts({ "|cffffd100Rank Points:|r 225 / 1050",
+  "Each week...\nTotal Rank Progress: |cffffffff1875|r / 16600\nCap increase this week: 4450" })
+Check(colored and colored.rpIn == 225 and colored.rpTotal == 1875 and colored.capWeek == 4450, "rank text with colors and new lines")
+Check(ns.Rank.ScanFrame(window), "PvP window read")
+ns.Rank.Read()
+local info = ns.Rank.Info()
+Check(info.rank == 2 and info.rp == 1875 and info.exact, "rank 2 with 1875 RP from the window")
+Check(info.rpLeft == 825 and info.nextRank == 3, "825 RP left to rank 3")
+Check(info.rpCap == 16600 and info.capWeek == 4450, "weekly cap read")
+SlashCmdList.PVPDETONATOR("scan")
+SlashCmdList.PVPDETONATOR("api")
+
+-- Your real totals (matches from before the addon). The addon saw 1 WSG win.
+SlashCmdList.PVPDETONATOR("record wsg 1 4 1")
+local w = ns.Matches.Summary("wsg")
+Check(w.wins == 1 and w.losses == 4 and w.left == 1, "WSG totals 1 / 4 / 1")local wm = ns.Currency.MarkSummary("wsg")
+Check(wm.total == 7 and wm.have == 3 and wm.given == 4, "WSG marks: 1 win x3 + 4 losses x1 = 7 won, 3 have, 4 given")
+Check(ns.Currency.MarkSummary("ab").total == 0, "AB: no games yet = 0 marks won")
+ns.Matches.SetTotals("ab", 1, 0, 0)
+ns.Matches.SetTotals("av", 1, 2, 0)
+local all = ns.Matches.Summary()
+Check(all.wins == 3 and all.losses == 6 and all.left == 1 and all.matches == 10, "all totals 3 / 6 / 1 (10 games)")
+SlashCmdList.PVPDETONATOR("record")
+-- Mercenary mode: your team is the other faction; the winner is your team.
+function GetBattlefieldArenaFaction() return 1 end -- you fight for the Alliance
+world.winner = nil
+world.bgStatus = "active"
+Fire("UPDATE_BATTLEFIELD_STATUS")
+RunTimers()
+world.winner = 1
+Fire("UPDATE_BATTLEFIELD_SCORE")
+world.bgStatus = nil
+Fire("UPDATE_BATTLEFIELD_STATUS")
+RunTimers()
+Check(ns.Matches.List()[1].result == "win", "mercenary win counted as a win")
+Check(ns.Matches.Summary("wsg").wins == 2, "WSG wins 2 after one more win")
+GetBattlefieldArenaFaction = nil
+-- The cost of the list.
+ns.GearTracker.Toggle(272699)
+local cost = ns.GearTracker.CostLeft()
+Check(cost.items >= 1 and cost.honor >= 4500 and cost.marks.ab == 10, "cost left of the list")
+
+-- PvP sets: 8 blue pieces (59,200 Honor) and 8 epic pieces (seals: 16,650 Honor).
+local blue, epic, honorBlue, honorEpic = ns.Gear.SetItems("WARRIORHordeblue"), ns.Gear.SetItems("WARRIORHordeepic"), 0, 0
+for _, it in ipairs(blue) do honorBlue = honorBlue + it.honor end
+for _, it in ipairs(epic) do honorEpic = honorEpic + it.honor end
+Check(#blue == 8 and #epic == 8 and honorBlue == 59200 and honorEpic == 16650, "Warrior Horde set: 8 + 8 pieces, 59,200 + 16,650 Honor")
+Check(ns.Gear.BY_ID[271903] == nil and ns.Gear.BY_ID[272061] == nil, "Darkspear mana trinkets are not PvP rewards")
+Check(ns.Gear.CanUse(272480, "MAGE", "Horde") == false and ns.Gear.CanUse(272507, "WARRIOR", "Alliance") == false, "set pieces: class and faction")
+
+-- PvP BiS data of our own (Data/BiS.lua): every class, lists, sources.
+Check(ns.BiS.HasData(), "BiS data loaded")
+local specCount = 0
+for _, class in ipairs(ns.BiS.CLASS_ORDER) do
+  local n = #ns.BiS.Specs(class)
+  Check(n >= 3, "BiS specs for " .. class)
+  specCount = specCount + n
+end
+Check(specCount >= 27, "BiS: every spec (" .. specCount .. ")")
+local arms = ns.BiS.List("warrior-arms", "Horde", "pvp")
+Check(#arms > 17 and arms[1].pick and arms[1].slot == "head", "Arms Warrior Horde PvP list starts with the best head")
+Check(#ns.BiS.List("warrior-arms", "Horde", "pvp0") > 0, "the no-rank list is there too")
+for _, tier in ipairs(ns.BiS.VARIANTS) do
+  Check(#ns.BiS.List("warrior-arms", "Horde", tier) > 17, "Arms Warrior tier " .. tier)
+end
+local noRaid, raidLeft = ns.BiS.List("warrior-arms", "Horde", "pvp", true), 0
+for _, r in ipairs(noRaid) do if ns.BiS.IsRaid(r.id) then raidLeft = raidLeft + 1 end end
+Check(raidLeft == 0 and #noRaid > 0, "hide raid gear: no raid item left")
+local pre = ns.BiS.List("warrior-arms", "Horde", "at60")
+local preRaid = 0
+for _, r in ipairs(pre) do if ns.BiS.IsRaid(r.id) then preRaid = preRaid + 1 end end
+Check(preRaid == 0, "pre-raid tier has no raid gear")
+Check(ns.BiS.Tier() == "pvp0" and ns.BiS.HideRaid(), "default tier: PvP with no rank, raid gear hidden")
+-- Every PvP reward is in the catalog: The Unstoppable Force (Alterac Valley, Exalted).
+Check(ns.GearTracker.Catalog()[19323] ~= nil, "Unstoppable Force is in the catalog")
+Check(ns.BiS.CanUse(19323, "WARRIOR", "Horde") ~= false and ns.BiS.CanUse(19323, "MAGE", "Horde") == false, "two-hand mace: Warrior yes, Mage no")
+Check(ns.BiS.CanUse(22672, "WARRIOR", "Horde") == false, "Alliance plate legs not for the Horde")
+Check((ns.BiS.HowText(19323) or ""):find("Frostwolf Clan", 1, true) ~= nil, "Unstoppable Force: Frostwolf Clan reputation")
+local found = false
+for _, r in ipairs(ns.GearTracker.Filtered({ text = "unstoppable" })) do if r.id == 19323 then found = true end end
+Check(found, "search finds The Unstoppable Force")
+-- The complete gear catalog: thousands of items, every source.
+Check(#ns.BiS.AllGear() > 9000, "complete gear catalog: " .. #ns.BiS.AllGear() .. " items")
+local warriorGear = ns.GearTracker.Filtered({ list = { kind = "gear", cat = "all" }, usableOnly = true })
+local dungeonGear = ns.GearTracker.Filtered({ list = { kind = "gear", cat = "dungeon" }, usableOnly = true })
+local casterLeft = 0
+for _, r in ipairs(warriorGear) do if ns.BiS.Item(r.id).cs then casterLeft = casterLeft + 1 end end
+Check(#warriorGear > 1000 and #dungeonGear > 100 and casterLeft == 0, "Warrior gear: " .. #warriorGear .. " items, " .. #dungeonGear .. " from dungeons, no caster items")
+Check(ns.BiS.Item(warriorGear[1].id).i >= ns.BiS.Item(warriorGear[#warriorGear].id).i, "best item level first")
+local questGear = ns.GearTracker.Filtered({ list = { kind = "gear", cat = "quest" }, slot = "head" })
+Check(#questGear > 10, "quest heads: " .. #questGear)
+Check((ns.BiS.StatsText(19323) or ""):find("Str", 1, true) ~= nil or (ns.BiS.StatsText(19323) or ""):find("For", 1, true) ~= nil, "stats of The Unstoppable Force: " .. tostring(ns.BiS.StatsText(19323)))
+ns.DB.SetConfig("gearList", "gear")
+ns.DB.SetConfig("gearCat", "dungeon")
+ns.Shell.Show("gear")
+RunTimers()
+ns.DB.SetConfig("gearList", nil)
+
+-- Rank window with labels and numbers in separate texts, and "(Rank 2)".
+local split = ns.Rank.ParseTexts({ "Grunt", "(Rank 2)", "Rank Points:", "225 / 1050", "Total Rank Progress:", "1,875 / 16,600", "Cap increase this week:", "4450" })
+Check(split and split.rank == 2 and split.rpIn == 225 and split.rpTotal == 1875 and split.rpCap == 16600 and split.capWeek == 4450, "rank window in separate texts")
+local where = ns.BiS.WhereText(19325, "Horde") or ""
+Check(where:find("Grunnda Wolfheart", 1, true) ~= nil, "Horde vendor of Don Julio's Band: " .. where)
+Check(ns.BiS.CanUse(272851, "WARRIOR", "Horde") == false, "Alliance R14 sword is not for the Horde")
+Check(ns.GearTracker.NameOf(278475) == "Gorget of Remorse", "names from our data when the game has none")
+local bisRows = ns.GearTracker.Filtered({ list = { kind = "bis", spec = "warrior-arms", variant = "pvp" } })
+Check(#bisRows == #arms and bisRows[1].list.pick, "Gear list shows the BiS list")
+ns.DB.SetConfig("gearList", "bis:mage-frost")
+ns.DB.SetConfig("bisTier", "pvp10")
+ns.Shell.Show("gear")
+RunTimers()
+
+-- AtlasLoot in the game: its BiS module is read from AtlasLoot.ItemDB.Storage.
+AtlasLoot = { ItemDB = { Storage = { AtlasLootClassic_BiS = {
+  __atlaslootdata = {},
+  Rogue = { name = "Rogue Combat BiS", items = { { name = "Head", [1] = { { 1, 226829 }, { 2, "i13404" } } } } },
+} } } }
+C_AddOns.LoadAddOn = function() return true end
+local ext = ns.LootAddons.ExternalLists(true)
+Check(#ext == 1 and #ext[1].parts[1].ids == 2, "AtlasLoot BiS list read in the game")
+Check(#ns.GearTracker.Filtered({ list = { kind = "ext", key = ext[1].key } }) == 2, "AtlasLoot list in the Gear list")
+ns.DB.SetConfig("gearList", "ext:" .. ext[1].key)
+ns.Shell.Show("gear")
+RunTimers()
+
+-- A BiS addon (SpecBisTooltip): its lines on the item tooltip are kept.
+local oldNum, oldInfo, oldLoaded = C_AddOns.GetNumAddOns, C_AddOns.GetAddOnInfo, C_AddOns.IsAddOnLoaded
+C_AddOns.GetNumAddOns = function() return 3 end
+C_AddOns.GetAddOnInfo = function(i) if i == 3 then return "SpecBisTooltip", "SpecBisTooltip" end return oldInfo(i) end
+C_AddOns.IsAddOnLoaded = function(n) return n == "SpecBisTooltip" or oldLoaded(n) end
+GameTooltip.GetName = function() return "GameTooltip" end
+GameTooltip.NumLines = function() return 3 end
+GameTooltipTextLeft2 = New("FontString")
+GameTooltipTextLeft2:SetText("|cff00ff00Arms|r BiS (Phase 1)")
+GameTooltipTextLeft3 = New("FontString")
+GameTooltipTextLeft3:SetText("Item Level 65")
+ns.Widgets.ShowItemTooltip(GameTooltip, 19325)
+local tip = ns.LootAddons.TooltipLines(19325)
+Check(tip and #tip.lines == 1 and tip.lines[1] == "Arms BiS (Phase 1)", "BiS lines from SpecBisTooltip kept")
+C_AddOns.GetNumAddOns, C_AddOns.GetAddOnInfo, C_AddOns.IsAddOnLoaded = oldNum, oldInfo, oldLoaded
+ns.DB.SetConfig("gearList", nil)
+
+-- Arathi Basin: scores, bases, prediction, the window in its 3 styles.
+local abClock = 1000
+GetTime = function() return abClock end
+GetInstanceInfo = function() return "Arathi Basin", "pvp", 0, "", 15, 0, false, 529 end
+UIWidgetTopCenterContainerFrame = New("Frame")
+UIWidgetTopCenterContainerFrame.SetAlpha = function(self, a) self.alpha = a end
+local abScore = { a = 1240, h = 980 }
+C_UIWidgetManager = {
+  GetTopCenterWidgetSetID = function() return 1 end,
+  GetAllWidgetsBySetID = function() return { { widgetID = 7, widgetType = 3 } } end,
+  GetDoubleStatusBarWidgetVisualizationInfo = function(id)
+    if id == 7 then return { leftBarMax = 2000, leftBarValue = abScore.a, rightBarMax = 2000, rightBarValue = abScore.h } end
+  end,
+}
+C_Map = C_Map or {}
+C_Map.GetBestMapForUnit = function() return 1461 end
+-- Stables and Lumber Mill: Alliance. Blacksmith and Farm: Horde. Gold Mine: Horde assault.
+local POIS = { { "Stables", 38 }, { "Lumber Mill", 23 }, { "Blacksmith", 30 }, { "Gold Mine", 19 }, { "Farm", 35 } }
+C_AreaPoiInfo = {
+  GetAreaPOIForMap = function() return { 1, 2, 3, 4, 5 } end,
+  GetAreaPOIInfo = function(_, id) return { name = POIS[id][1], textureIndex = POIS[id][2] } end,
+}
+ns.ArathiBasin.Update()
+local abs = ns.ArathiBasin.state
+Check(abs.active and abs.alliance == 1240 and abs.horde == 980 and abs.basesA == 2 and abs.basesH == 2, "AB: scores and bases read")
+Check(abs.bases.mine.assault == "Horde" and abs.bases.farm.owner == "Horde" and abs.bases.stables.owner == "Alliance", "AB: owners and assault")
+local abp = ns.ArathiBasin.Predict(abs)
+Check(abp and abp.winner == "Alliance" and math.abs(abp.seconds - 684) < 1, "AB: Alliance wins in 11:24")
+Check(ns.ArathiBasin.BasesToWin(abs, "Horde") == 3, "AB: Horde needs 3 bases")
+Check(UIWidgetTopCenterContainerFrame.alpha == 0, "AB: the game's score bar is hidden")
+abClock, abScore.a = abClock + 9, 1250
+ns.ArathiBasin.Update()
+Check(math.abs(ns.ArathiBasin.Rate(2) - 10 / 9) < 0.01, "AB: rate learned from the score: " .. ns.ArathiBasin.Rate(2))
+Check(ns.ArathiBasin.AssaultLeft("mine") == 51, "AB: assault clock 0:51")
+local styles = {}
+for _ = 1, 3 do
+  ns.ABWindow.NextStyle()
+  styles[#styles + 1] = ns.DB.Config("abStyle")
+end
+Check(table.concat(styles, ",") == "pill,clock,band", "AB: style button cycles band, pill, clock")
+GetInstanceInfo = function() return "Elwynn", "none", 0, "", 0, 0, false, 0 end
+ns.ArathiBasin.Update()
+Check(not abs.active and UIWidgetTopCenterContainerFrame.alpha == 1, "AB: out of the battleground, the game's bar is back")
+
+-- Every screen again with data.
+for _, id in ipairs({ "overview", "matches", "currency", "rank", "gear" }) do
+  ns.Shell.Show(id)
+  RunTimers()
+end
+SlashCmdList.PVPDETONATOR("status")
+print("ALL OK (" .. locale .. ")")

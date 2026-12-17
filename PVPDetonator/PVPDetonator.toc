@@ -1,0 +1,51 @@
+## Interface: 16001
+## Title: PvP Detonator
+## Notes: Your PvP hub: matches, honor, marks, rank and PvP gear in one window.
+## Notes-ptBR: Seu hub de PvP: partidas, honra, marcas, rank e gear PvP em uma janela.
+## Author: acappa221b
+## Version: 0.4.0
+## X-License: GPL-3.0
+## X-Category: PvP
+## AllowLoadGameType: forever
+## SavedVariables: PVPDETONATOR_DB
+## OptionalDeps: AtlasLootClassic, AtlasLoot, ForeverAtlas, NeedRoll, SpecBisTooltip
+## IconTexture: Interface\Icons\INV_BannerPVP_02
+## AddonCompartmentFunc: PVPDetonator_OnCompartmentClick
+## AddonCompartmentFuncOnEnter: PVPDetonator_OnCompartmentEnter
+## AddonCompartmentFuncOnLeave: PVPDetonator_OnCompartmentLeave
+
+Locales\enUS.lua
+Locales\ptBR.lua
+
+Core\Events.lua
+Core\Compat.lua
+Core\Util.lua
+Core\DB.lua
+
+Data\Ranks.lua
+Data\Marks.lua
+Data\Gear.lua
+Data\BiS.lua
+
+Track\Currency.lua
+Track\Quests.lua
+Track\Rank.lua
+Track\Matches.lua
+Track\ArathiBasin.lua
+Track\Purchases.lua
+Track\GearTracker.lua
+Track\BiS.lua
+
+Integrations\LootAddons.lua
+
+UI\Widgets.lua
+UI\Shell.lua
+UI\OverviewTab.lua
+UI\MatchesTab.lua
+UI\CurrencyTab.lua
+UI\RankTab.lua
+UI\GearTab.lua
+UI\Minimap.lua
+UI\ABWindow.lua
+
+Core\Init.lua
