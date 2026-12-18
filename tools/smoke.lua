@@ -428,6 +428,19 @@ for _, r in ipairs(ns.GearTracker.Filtered({})) do
 end
 Check(pvpDup == 0, "All PvP items: no name twice (" .. pvpDup .. ")")
 
+-- The rank reader never reads a protected (forbidden) frame, and never a panel that is not a PvP window.
+do
+  local trapFrame = setmetatable({ IsForbidden = function() return true end }, { __index = function(_, k)
+    error("read a forbidden frame: " .. tostring(k)) end })
+  local okRead = pcall(ns.Rank.ScanFrame, trapFrame)
+  Check(okRead, "rank reader: a forbidden frame is never read")
+  local outer = New("Frame")
+  local kids = { trapFrame }
+  outer.GetChildren = function() return unpack(kids) end
+  okRead = pcall(ns.Rank.ScanFrame, outer)
+  Check(okRead, "rank reader: a forbidden child is skipped")
+end
+
 -- Kills: the game's lifetime count, big on the overview.
 GetPVPLifetimeStats = function() return 1234, 5, 0 end
 GetPVPSessionStats = function() return 7, 0 end

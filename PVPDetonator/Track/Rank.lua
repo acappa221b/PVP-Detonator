@@ -77,8 +77,19 @@ function Rank.ParseTexts(texts)
 end
 
 -- All texts shown inside a frame and its children.
+-- A protected (forbidden) frame of the game: even reading it makes the game block the addon.
+-- IsForbidden is the one call that is safe on any frame.
+local function Forbidden(frame)
+  if type(frame) ~= "table" or type(frame.IsForbidden) ~= "function" then
+    return type(frame) ~= "table"
+  end
+  local ok, forbidden = pcall(frame.IsForbidden, frame)
+  return not ok or forbidden == true
+end
+Rank.Forbidden = Forbidden
+
 local function CollectTexts(frame, texts, depth)
-  if not frame or depth > 12 or (frame.IsShown and not frame:IsShown()) then
+  if not frame or depth > 12 or Forbidden(frame) or (frame.IsShown and not frame:IsShown()) then
     return
   end
   if frame.GetRegions then
@@ -160,7 +171,7 @@ function Rank.ScanAll()
   Rank.lastLines = {}
   local frame = enumerate()
   while frame do
-    if frame.IsVisible and frame:IsVisible() and frame.GetRegions then
+    if not Forbidden(frame) and frame.IsVisible and frame:IsVisible() and frame.GetRegions then
       for _, region in ipairs({ frame:GetRegions() }) do
         if region.GetObjectType and region:GetObjectType() == "FontString" and region:IsShown() then
           local text = region:GetText()
@@ -248,8 +259,14 @@ end
 Rank.Read = Read
 
 -- The game's PvP window opens: read it a moment later (its texts fill in after it shows).
+local CANDIDATE_NAME -- filled below: the names of the PvP windows we read
 local function ScanSoon(frame)
-  if type(frame) ~= "table" then
+  if type(frame) ~= "table" or Forbidden(frame) then
+    return
+  end
+  -- Only the PvP windows (the game shows many other panels: we never read those).
+  local okName, name = pcall(function() return frame.GetName and frame:GetName() end)
+  if not (okName and type(name) == "string" and (CANDIDATE_NAME[name] or name == ns.DB.Config("rankFrame"))) then
     return
   end
   ns.Events.After(0.3, function() Rank.ScanFrame(frame) end)
@@ -258,6 +275,10 @@ end
 
 local CANDIDATES = { "PVPFrame", "PVPUIFrame", "PVPParentFrame", "HonorFrame", "PVPHonorFrame", "PVPRankFrame",
   "CharacterFrame" }
+CANDIDATE_NAME = {}
+for _, name in ipairs(CANDIDATES) do
+  CANDIDATE_NAME[name] = true
+end
 
 -- The watcher: every 2 seconds, look for a shown PvP window (only the windows we know by name) and
 -- read it. Once found, we only check that frame. Never every frame of the game: too slow.
@@ -291,7 +312,7 @@ local function Watch()
     if frame == UIParent then
       frame = nil
     end
-    if type(frame) == "table" and frame.IsShown then
+    if type(frame) == "table" and not Forbidden(frame) and frame.IsShown then
       known = frame
     end
   end
@@ -305,7 +326,7 @@ local function Watch()
   -- The PvP windows we know by name (in WoW Classic the Honor tab lives in the Character window).
   for _, name in ipairs(CANDIDATES) do
     local frame = rawget(_G, name)
-    if type(frame) == "table" and frame.IsVisible and frame:IsVisible() and Rank.ScanFrame(frame) then
+    if type(frame) == "table" and not Forbidden(frame) and frame.IsVisible and frame:IsVisible() and Rank.ScanFrame(frame) then
       known = frame
       lastScan = time()
       return
@@ -322,7 +343,7 @@ local function HookWindows()
   end
   for _, name in ipairs(CANDIDATES) do
     local frame = rawget(_G, name)
-    if not hooked[name] and type(frame) == "table" and frame.HookScript then
+    if not hooked[name] and type(frame) == "table" and not Forbidden(frame) and frame.HookScript then
       hooked[name] = true
       frame:HookScript("OnShow", ScanSoon)
     end

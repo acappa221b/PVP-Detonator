@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.1
+
+- Fix: "PVPDetonator has been blocked from an action only available to the Blizzard UI". The rank
+  reader looked inside every window the game opened, and some of them are protected. Now it reads
+  only the PvP windows, and never a protected frame.
+
 ## v0.6.0
 
 - Removed: the score windows of Arathi Basin and the other battlegrounds. The game's own score bar
