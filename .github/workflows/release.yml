@@ -35,3 +35,15 @@ jobs:
         env:
           CF_API_KEY: ${{ secrets.CF_API_KEY }}
           GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
+
+      # Keep only the 3 newest version tags (and their GitHub releases). The older ones are deleted.
+      # CurseForge keeps every file: this only cleans GitHub.
+      - name: Keep the 3 newest tags
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git fetch --tags --force --quiet
+          for tag in $(git tag --list 'v*' --sort=-v:refname | tail -n +4); do
+            echo "Deleting $tag"
+            gh release delete "$tag" --cleanup-tag --yes 2>/dev/null || git push origin --delete "$tag"
+          done
