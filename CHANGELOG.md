@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.3
+
+- Darkspear Islands: its Mark of Honor (item 274895) is known now. The hub shows the mark's own icon,
+  and counts these marks from the start.
+
 ## v0.6.2
 
 - Fix: the real cause of "PVPDetonator has been blocked from an action only available to the

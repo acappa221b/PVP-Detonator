@@ -34,7 +34,7 @@ Marks.LIST = {
   },
   {
     key = "dsi",
-    ids = {},
+    ids = { 274895 }, -- Darkspear Islands Mark of Honor (WoW: Forever)
     icon = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01",
     color = { 0.85, 0.35, 0.85 },
     names = { "Darkspear Islands", "Ilhas Lançanegra", "Ilhas Lanca Negra" },

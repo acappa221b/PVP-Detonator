@@ -451,6 +451,8 @@ do
   Check(okRead, "rank reader: a forbidden child is skipped")
 end
 
+Check(ns.Marks.IDs("dsi")[274895], "Darkspear Islands Mark of Honor is known (its icon shows in the hub)")
+
 -- Kills: the game's lifetime count, big on the overview.
 GetPVPLifetimeStats = function() return 1234, 5, 0 end
 GetPVPSessionStats = function() return 7, 0 end
