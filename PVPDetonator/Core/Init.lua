@@ -35,7 +35,17 @@ local function OnBlocked(event, who, what)
     zone = GetRealZoneText and GetRealZoneText() or "?",
     combat = InCombatLockdown and InCombatLockdown() or false,
     window = ns.Shell and ns.Shell.IsShown and ns.Shell.IsShown() or false,
+    -- This handler runs inside the game's event: the part of ours that ran just before is the cause.
+    during = ns.Events.outer or "-",
   }
+  -- Where the game stopped us: the call stack, when the game tells it at once.
+  local stack = rawget(_G, "debugstack")
+  if type(stack) == "function" then
+    local ok, text = pcall(stack, 2, 16, 0)
+    if ok and type(text) == "string" then
+      entry.stack = text:sub(1, 1500)
+    end
+  end
   if ns.DB.db then
     ns.DB.db.blocked = ns.DB.db.blocked or {}
     table.insert(ns.DB.db.blocked, 1, entry)
@@ -113,8 +123,8 @@ local function Slash(msg)
       ns.Util.Print(L["BLOCKED_NONE"])
     end
     for _, e in ipairs(list) do
-      ns.Util.Print(string.format("  %s  %s: %s (%s%s%s)", e.at, e.event, e.fn, e.zone,
-        e.combat and ", combat" or "", e.window and ", window open" or ""))
+      ns.Util.Print(string.format("  %s  %s: %s (%s%s%s) during: %s", e.at, e.event, e.fn, e.zone,
+        e.combat and ", combat" or "", e.window and ", window open" or "", tostring(e.during)))
     end
   elseif msg == "healers" then
     ns.HealerMarks.Toggle()

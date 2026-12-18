@@ -3,7 +3,7 @@
 ## Notes: Your PvP hub: matches, honor, marks, rank and PvP gear in one window.
 ## Notes-ptBR: Seu hub de PvP: partidas, honra, marcas, rank e gear PvP em uma janela.
 ## Author: acappa221b
-## Version: 0.6.1
+## Version: 0.6.2
 ## X-License: GPL-3.0
 ## X-Curse-Project-ID: 1882459
 ## X-Website: https://www.curseforge.com/projects/1882459

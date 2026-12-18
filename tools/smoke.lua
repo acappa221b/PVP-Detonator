@@ -178,6 +178,14 @@ for line in toc:lines() do
     local path = dir .. "/" .. line:gsub("\\", "/")
     local chunk = assert(loadfile(path))
     chunk("PVPDetonator", ns)
+    -- WoW Forever blocks addons that listen to the combat log ("blocked from an action").
+    local f = assert(io.open(path, "r"))
+    local src = f:read("*a")
+    f:close()
+    for codeLine in src:gmatch("[^\n]+") do
+      local code = codeLine:gsub("%-%-.*$", "")
+      assert(not code:find("COMBAT_LOG_EVENT", 1, true), "never listen to the combat log: " .. line)
+    end
   end
 end
 toc:close()
@@ -202,6 +210,8 @@ for _, row in ipairs(ns.Events.Top(50)) do cpuNames[row.name] = row end
 Fire("ADDON_ACTION_FORBIDDEN", "OtherAddon", "CastSpellByName()")
 Fire("ADDON_ACTION_FORBIDDEN", "PVPDetonator", "UNKNOWN()")
 Check(ns.DB.db.blocked and #ns.DB.db.blocked == 1 and ns.DB.db.blocked[1].fn == "UNKNOWN()", "blocked: our blocked action is kept, others ignored")
+ns.Events.Run("timer culprit", function() Fire("ADDON_ACTION_FORBIDDEN", "PVPDetonator", "UNKNOWN()") end)
+Check(ns.DB.db.blocked[1].during == "timer culprit", "blocked: the part that ran is kept (" .. tostring(ns.DB.db.blocked[1].during) .. ")")
 Check(cpuNames["PLAYER_LOGIN"] and cpuNames["PLAYER_LOGIN"].calls >= 1, "cpu: handlers are timed")
 Check(ns.Currency.HonorSummary().have == 1000, "honor read (1000)")
 Check(ns.Rank.Info().rank == 7, "rank read (7)")
@@ -476,31 +486,40 @@ GetInstanceInfo = function() return "Alterac Valley", "pvp", 0, "", 40, 0, false
 local abClock = 1000
 GetTime = function() return abClock end
 
--- Enemy healers: a talent marks at once; 4 heals in 60 s mark too; friends never.
+-- Enemy healers, from the scoreboard: an enemy healer class that heals a lot (more than it hits).
 local HE = ns.Healers
 HE.Clear()
-HE.OnCombatEvent("SPELL_CAST_SUCCESS", "Holyman-Realm", 0x0548, 20473, "Holy Shock")
-Check(HE.Is("Holyman"), "Healers: Holy Shock marks at once")
-HE.OnCombatEvent("SPELL_CAST_SUCCESS", "Friend", 0x0511, 20473, "Holy Shock")
-Check(not HE.Is("Friend"), "Healers: friends are not marked")
-for i = 1, 4 do
-  abClock = abClock + 3
-  HE.OnCombatEvent("SPELL_CAST_SUCCESS", "Druidy", 0x0548, 5185, "Healing Touch")
-  HE.OnCombatEvent("SPELL_HEAL", "Druidy", 0x0548, 5185, "Healing Touch")
-  if i == 3 then
-    Check(not HE.Is("Druidy"), "Healers: 3 heals are not enough (one heal = 2 log lines, counted once)")
-  end
+ns.Healers.Refresh()
+Check(ns.Healers.Active(), "Healers: on in a battleground")
+local myFaction = ns.Compat.Faction() == "Horde" and 0 or 1
+local SCORE = {
+  { "Holyman-Realm", 1 - myFaction, "PALADIN", 2000, 25000 },
+  { "Friend", myFaction, "PRIEST", 1000, 30000 },
+  { "Smitey", 1 - myFaction, "PRIEST", 40000, 9000 },
+  { "Fresh", 1 - myFaction, "DRUID", 100, 900 },
+  { "Warry", 1 - myFaction, "WARRIOR", 1000, 8000 },
+}
+GetNumBattlefieldScores = function() return #SCORE end
+GetBattlefieldScore = function(i)
+  local r = SCORE[i]
+  return r[1], 0, 0, 0, 0, r[2], 0, "Human", r[3], r[3], r[4], r[5]
 end
-Check(HE.Is("Druidy"), "Healers: 4 heals in 60 s mark a healer")
-HE.OnCombatEvent("SPELL_CAST_SUCCESS", "Warry", 0x0548, 12294, "Mortal Strike")
-Check(not HE.Is("Warry"), "Healers: other spells do nothing")
+HE.ReadScore()
+Check(HE.Is("Holyman"), "Healers: an enemy paladin who heals a lot is marked")
+Check(not HE.Is("Friend"), "Healers: friends are not marked")
+Check(not HE.Is("Smitey"), "Healers: a priest who hits more than he heals is not marked")
+Check(not HE.Is("Fresh"), "Healers: too little healing yet: not marked")
+Check(not HE.Is("Warry"), "Healers: a warrior is never marked")
+SCORE[4][5] = 12000
+HE.ReadScore()
+Check(HE.Is("Fresh"), "Healers: marked once the healing grows")
 ns.Healers.Refresh()
 Check(ns.Healers.Active(), "Healers: active in a battleground (worked out on zone change)")
 local oldGII
 local plate = New("Frame")
 C_NamePlate = { GetNamePlateForUnit = function() return plate end, GetNamePlates = function() return { plate } end }
 local oldUnitName = UnitName
-UnitName = function() return "Druidy" end
+UnitName = function() return "Fresh" end
 UnitIsPlayer = function() return true end
 UnitIsEnemy = function() return true end
 UnitExists = function(unit) return unit == "nameplate1" end

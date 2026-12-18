@@ -29,9 +29,15 @@ end
 Events.AddCost = Cost
 
 -- Runs fn(...) and adds its time to `name`. Errors go to the debug log.
+-- The part of the addon that runs now (for /pvpd blocked: what we were doing when the game blocked us).
+Events.current = nil
 local function Run(name, fn, ...)
   local start = clock and clock()
+  local before = Events.current
+  Events.outer = before -- the part that was running when this one started (nested call)
+  Events.current = name
   local ok, err = pcall(fn, ...)
+  Events.current = before
   if start then
     Cost(name, clock() - start)
   end
@@ -52,8 +58,8 @@ function Events.Fire(name, ...)
   if not list then
     return
   end
-  for _, fn in ipairs(list) do
-    Run("msg " .. name, fn, ...)
+  for i, fn in ipairs(list) do
+    Run("msg " .. name .. " #" .. i, fn, ...)
   end
 end
 

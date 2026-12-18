@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.6.2
+
+- Fix: the real cause of "PVPDetonator has been blocked from an action only available to the
+  Blizzard UI". WoW Forever blocks addons that listen to the combat log, and the healer marks did.
+  Now they find enemy healers from the battleground scoreboard (healing done), with no combat log.
+- `/pvpd blocked` now also shows which part of the addon was running when the game blocked it.
+
 ## v0.6.1
 
 - Fix: "PVPDetonator has been blocked from an action only available to the Blizzard UI". The rank
