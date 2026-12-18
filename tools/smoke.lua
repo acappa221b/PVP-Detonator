@@ -400,10 +400,46 @@ AtlasLoot = { ItemDB = { Storage = { AtlasLootClassic_BiS = {
 C_AddOns.LoadAddOn = function() return true end
 local ext = ns.LootAddons.ExternalLists(true)
 Check(#ext == 1 and #ext[1].parts[1].ids == 2, "AtlasLoot BiS list read in the game")
-Check(#ns.GearTracker.Filtered({ list = { kind = "ext", key = ext[1].key } }) == 2, "AtlasLoot list in the Gear list")
-ns.DB.SetConfig("gearList", "ext:" .. ext[1].key)
+local rogueRows = ns.GearTracker.Filtered({ list = { kind = "bis", spec = "rogue-combat", variant = "pvp0" } })
+local rogueHas, rogueNames, rogueDup = {}, {}, 0
+for _, r in ipairs(rogueRows) do
+  rogueHas[r.id] = true
+  local k = r.list.group .. "|" .. r.name
+  if rogueNames[k] then rogueDup = rogueDup + 1 end
+  rogueNames[k] = true
+end
+Check(rogueHas[226829] and rogueHas[13404], "AtlasLoot's Rogue list joins our Combat Rogue list (one list)")
+Check(rogueDup == 0, "no name twice in a slot of the list")
+Check(rogueRows[1].entry.from == "bis", "rows do not name the addon they come from")
+ns.DB.SetConfig("gearList", "bis:rogue-combat")
 ns.Shell.Show("gear")
 RunTimers()
+-- One row per item name: the same cape comes in 3 item levels.
+local capes = 0
+for _, r in ipairs(ns.GearTracker.Filtered({ list = { kind = "gear", cat = "all" }, text = "expeditionary's cape" })) do
+  capes = capes + 1
+  Check(ns.BiS.Item(r.id).i == 63, "the best copy of the cape is kept")
+end
+Check(capes == 1, "Expeditionary's Cape shows once (" .. capes .. ")")
+local seenNames, pvpDup = {}, 0
+for _, r in ipairs(ns.GearTracker.Filtered({})) do
+  if seenNames[r.name:lower()] then pvpDup = pvpDup + 1 end
+  seenNames[r.name:lower()] = true
+end
+Check(pvpDup == 0, "All PvP items: no name twice (" .. pvpDup .. ")")
+
+-- Kills: the game's lifetime count, big on the overview.
+GetPVPLifetimeStats = function() return 1234, 5, 0 end
+GetPVPSessionStats = function() return 7, 0 end
+ns.Kills.Read()
+local kk = ns.Kills.Summary()
+Check(kk.total == 1234 and kk.today == 7, "kills: 1234 for life, 7 today")
+GetPVPLifetimeStats = function() return nil end
+ns.Kills.Read()
+Check(ns.Kills.Summary().total == 1234, "kills: the count stays when the game gives none")
+ns.Shell.Show("overview")
+RunTimers()
+
 
 -- A BiS addon (SpecBisTooltip): its lines on the item tooltip are kept.
 local oldNum, oldInfo, oldLoaded = C_AddOns.GetNumAddOns, C_AddOns.GetAddOnInfo, C_AddOns.IsAddOnLoaded
@@ -422,104 +458,10 @@ Check(tip and #tip.lines == 1 and tip.lines[1] == "Arms BiS (Phase 1)", "BiS lin
 C_AddOns.GetNumAddOns, C_AddOns.GetAddOnInfo, C_AddOns.IsAddOnLoaded = oldNum, oldInfo, oldLoaded
 ns.DB.SetConfig("gearList", nil)
 
--- Arathi Basin: scores, bases, prediction, the window in its 3 styles.
+-- In a battleground (for the healer marks).
+GetInstanceInfo = function() return "Alterac Valley", "pvp", 0, "", 40, 0, false, 30 end
 local abClock = 1000
 GetTime = function() return abClock end
-GetInstanceInfo = function() return "Arathi Basin", "pvp", 0, "", 15, 0, false, 529 end
-UIWidgetTopCenterContainerFrame = New("Frame")
-UIWidgetTopCenterContainerFrame.SetAlpha = function(self, a) self.alpha = a end
-local abScore = { a = 1240, h = 980 }
-C_UIWidgetManager = {
-  GetTopCenterWidgetSetID = function() return 1 end,
-  GetAllWidgetsBySetID = function() return { { widgetID = 7, widgetType = 3 } } end,
-  GetDoubleStatusBarWidgetVisualizationInfo = function(id)
-    if id == 7 then return { leftBarMax = 2000, leftBarValue = abScore.a, rightBarMax = 2000, rightBarValue = abScore.h } end
-  end,
-}
-C_Map = C_Map or {}
-C_Map.GetBestMapForUnit = function() return 1461 end
--- Stables and Lumber Mill: Alliance. Blacksmith and Farm: Horde. Gold Mine: Horde assault.
-local POIS = { { "Stables", 38 }, { "Lumber Mill", 23 }, { "Blacksmith", 30 }, { "Gold Mine", 19 }, { "Farm", 35 } }
-C_AreaPoiInfo = {
-  GetAreaPOIForMap = function() return { 1, 2, 3, 4, 5 } end,
-  GetAreaPOIInfo = function(_, id) return { name = POIS[id][1], textureIndex = POIS[id][2] } end,
-}
-ns.ArathiBasin.Update()
-local abs = ns.ArathiBasin.state
-Check(abs.active and abs.alliance == 1240 and abs.horde == 980 and abs.basesA == 2 and abs.basesH == 2, "AB: scores and bases read")
-Check(abs.bases.mine.assault == "Horde" and abs.bases.farm.owner == "Horde" and abs.bases.stables.owner == "Alliance", "AB: owners and assault")
-local abp = ns.ArathiBasin.Predict(abs)
-Check(abp and abp.winner == "Alliance" and math.abs(abp.seconds - 684) < 1, "AB: Alliance wins in 11:24")
-Check(ns.ArathiBasin.BasesToWin(abs, "Horde") == 3, "AB: Horde needs 3 bases")
-Check(UIWidgetTopCenterContainerFrame.alpha == 0, "AB: the game's score bar is hidden")
-abClock, abScore.a = abClock + 9, 1250
-ns.ArathiBasin.Update()
-Check(math.abs(ns.ArathiBasin.Rate(2) - 10 / 9) < 0.01, "AB: rate learned from the score: " .. ns.ArathiBasin.Rate(2))
-Check(ns.ArathiBasin.AssaultLeft("mine") == 51, "AB: assault clock 0:51")
-local styles = {}
-for _ = 1, 3 do
-  ns.ABWindow.NextStyle()
-  styles[#styles + 1] = ns.DB.Config("abStyle")
-end
-Check(table.concat(styles, ",") == "pill,clock,band", "AB: style button cycles band, pill, clock")
-GetInstanceInfo = function() return "Elwynn", "none", 0, "", 0, 0, false, 0 end
-ns.ArathiBasin.Update()
-Check(not abs.active and UIWidgetTopCenterContainerFrame.alpha == 1, "AB: out of the battleground, the game's bar is back")
-
--- Warsong Gulch: captures, flag carriers, the window.
-local BGT = ns.Battlegrounds
-GetInstanceInfo = function() return "Warsong Gulch", "pvp", 0, "", 10, 0, false, 489 end
-local wsgTexts = { [11] = "1/3", [12] = "2/3" }
-C_UIWidgetManager = {
-  GetTopCenterWidgetSetID = function() return 1 end,
-  GetAllWidgetsBySetID = function() return { { widgetID = 11 }, { widgetID = 12 } } end,
-  GetDoubleStatusBarWidgetVisualizationInfo = function() return nil end,
-  GetIconAndTextWidgetVisualizationInfo = function(id) return wsgTexts[id] and { text = wsgTexts[id] } end,
-}
-local oldScore = GetBattlefieldScore
-GetNumBattlefieldScores = function() return 2 end
-GetBattlefieldScore = function(i)
-  if i == 1 then return "Bobby", 0, 0, 0, 0, 1 end
-  return "Grom-OtherRealm", 0, 0, 0, 0, 0
-end
-ns.ArathiBasin.Update()
-BGT.Update()
-local bs = BGT.state
-Check(bs.active and bs.key == "wsg" and bs.alliance == 1 and bs.horde == 2 and bs.max == 3, "WSG: captures read 1-2")
-BGT.OnFlagMessage("The Horde flag was picked up by Bobby!", "Alliance")
-BGT.OnFlagMessage("The Alliance Flag was picked up by Grom!", "Horde")
-Check(bs.carrierA == "Bobby" and bs.carrierH == "Grom", "WSG: both carriers found by name")
-BGT.OnFlagMessage("The Horde flag was dropped by Bobby!", "Alliance")
-Check(bs.carrierA == nil and bs.carrierH == "Grom", "WSG: a dropped flag clears its carrier")
-local wp = BGT.Prediction()
-Check(wp and wp.mode == "caps" and wp.winner == "Horde" and wp.seconds == nil, "WSG: Horde leads, no clock")
-for _ = 1, 3 do
-  ns.ABWindow.NextStyle()
-end
-Check(UIWidgetTopCenterContainerFrame.alpha == 0, "WSG: window shown, game bar hidden")
-BGT.OnFlagMessage("Grom captured the Alliance flag!", "Horde")
-Check(bs.carrierA == nil and bs.carrierH == nil, "WSG: a capture clears both carriers")
-GetBattlefieldScore = oldScore
-
--- Alterac Valley: reinforcements go down; who reaches 0 first loses.
-GetInstanceInfo = function() return "Alterac Valley", "pvp", 0, "", 40, 0, false, 30 end
-local avScore = { a = 500, h = 450 }
-C_UIWidgetManager = {
-  GetTopCenterWidgetSetID = function() return 1 end,
-  GetAllWidgetsBySetID = function() return { { widgetID = 21 } } end,
-  GetDoubleStatusBarWidgetVisualizationInfo = function()
-    return { leftBarMax = 600, leftBarValue = avScore.a, rightBarMax = 600, rightBarValue = avScore.h }
-  end,
-}
-BGT.Update()
-Check(bs.key == "av" and bs.alliance == 500 and bs.horde == 450 and bs.carrierH == nil, "AV: reinforcements read, WSG state reset")
-abClock, avScore.a, avScore.h = abClock + 60, 480, 400
-BGT.Update()
-local ap = BGT.Prediction()
-Check(ap and ap.mode == "drain" and ap.winner == "Alliance" and math.abs(ap.seconds - 480) < 1,
-  "AV: Horde reaches 0 first, Alliance wins in 8:00 (" .. tostring(ap and ap.seconds) .. ")")
-ns.ABWindow.Refresh()
-Check(UIWidgetTopCenterContainerFrame.alpha == 0, "AV: window shown")
 
 -- Enemy healers: a talent marks at once; 4 heals in 60 s mark too; friends never.
 local HE = ns.Healers
@@ -577,9 +519,6 @@ UnitName = oldUnitName
 GetInstanceInfo = function() return "Elwynn", "none", 0, "", 0, 0, false, 0 end
 ns.Healers.Refresh()
 Check(not ns.Healers.Active(), "Healers: off outside battlegrounds")
-BGT.Update()
-ns.ArathiBasin.Update()
-Check(not bs.active and UIWidgetTopCenterContainerFrame.alpha == 1, "BG: out of the battleground, the game's bar is back")
 
 -- Every screen again with data.
 for _, id in ipairs({ "overview", "matches", "currency", "rank", "gear" }) do

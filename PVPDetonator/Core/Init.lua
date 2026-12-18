@@ -99,10 +99,6 @@ local function Slash(msg)
   elseif msg == "debug" then
     ns.DB.db.config.debug = not ns.DB.db.config.debug
     ns.Util.Print("debug " .. (ns.DB.db.config.debug and "on" or "off"))
-  elseif msg == "ab" then
-    ns.ABWindow.Toggle()
-  elseif msg == "abstyle" then
-    ns.ABWindow.NextStyle()
   elseif msg == "cpu reset" then
     ns.Events.ResetCost()
     ns.Util.Print(L["CPU_RESET"])
@@ -110,7 +106,8 @@ local function Slash(msg)
     ns.Util.Print(L["CPU_TITLE"])
     for _, row in ipairs(ns.Events.Top(10)) do
       ns.Util.Print(string.format("  %s: %.0f ms, %d calls, max %.1f ms", row.name, row.ms, row.calls, row.max))
-    end  elseif msg == "blocked" then
+    end
+  elseif msg == "blocked" then
     local list = ns.DB.db and ns.DB.db.blocked or {}
     if #list == 0 then
       ns.Util.Print(L["BLOCKED_NONE"])
@@ -118,12 +115,9 @@ local function Slash(msg)
     for _, e in ipairs(list) do
       ns.Util.Print(string.format("  %s  %s: %s (%s%s%s)", e.at, e.event, e.fn, e.zone,
         e.combat and ", combat" or "", e.window and ", window open" or ""))
-    end  elseif msg == "healers" then
+    end
+  elseif msg == "healers" then
     ns.HealerMarks.Toggle()
-  elseif msg == "bgdebug" then
-    ns.Battlegrounds.Debug(function(line) ns.Util.Print(line) end)
-  elseif msg == "abdebug" then
-    ns.ArathiBasin.Debug(function(line) ns.Util.Print(line) end)
   elseif msg == "scan" then
     if ns.Rank.ScanAll() then
       local info = ns.Rank.Info()

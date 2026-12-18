@@ -199,7 +199,7 @@ end
 
 -- The list of a spec for a tier: { { id, slot = list slot, pick = true for the best, order } }, slot by slot.
 -- hideRaid: raid gear is left out, and the best item left becomes the pick.
-function BiS.List(specId, faction, variant, hideRaid)
+function BiS.List(specId, faction, variant, hideRaid, extra)
   local D = Data()
   local byFaction = D and D.lists[specId]
   local F = byFaction and (byFaction[faction or ns.Compat.Faction()] or byFaction.Alliance or byFaction.Horde)
@@ -228,6 +228,24 @@ function BiS.List(specId, faction, variant, hideRaid)
       end
       for _, id in ipairs(e.c or {}) do
         add(id)
+      end
+    end
+    -- Items of the same spec from the loot addons, in this slot (the first slot of a pair).
+    if extra then
+      local key = BiS.ListSlotKey(slot)
+      local order = 0
+      for _, row in ipairs(rows) do
+        if row.slot == slot then
+          order = math.max(order, row.order)
+        end
+      end
+      for _, id in ipairs(extra) do
+        local seenKey = slot:gsub("%d$", "") .. ":" .. id
+        if not seen[seenKey] and BiS.SlotKey(id) == key and not (hideRaid and BiS.IsRaid(id)) then
+          seen[seenKey] = true
+          order = order + 1
+          rows[#rows + 1] = { id = id, slot = slot, pick = order == 1, order = order }
+        end
       end
     end
   end

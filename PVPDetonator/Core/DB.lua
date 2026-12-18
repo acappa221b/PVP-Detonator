@@ -55,6 +55,8 @@ function DB.Init()
       config[k] = v
     end
   end
+  -- Left over from the battleground windows (removed in v0.6.0).
+  config.abWindow, config.abStyle, config.abPos, db.abRates = nil, nil, nil, nil
   Ensure(db, "markIDs")
   Ensure(db, "chars")
 

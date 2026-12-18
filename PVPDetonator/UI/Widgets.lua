@@ -517,6 +517,7 @@ function W.PopupMenu(owner, items)
     row:Hide()
   end
   local width = 140
+  local perColumn = #items > 18 and math.ceil(#items / math.ceil(#items / 18)) or #items
   for i, item in ipairs(items) do
     local row = menu.rows[i]
     if not row then
@@ -539,13 +540,19 @@ function W.PopupMenu(owner, items)
       menu:Hide()
       item.onClick()
     end)
-    row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", 4, -4 - (i - 1) * 22)
-    row:SetPoint("RIGHT", -4, 0)
     row:Show()
     width = math.max(width, math.ceil(row.Label:GetStringWidth() or 0) + 30)
   end
-  menu:SetSize(width, #items * 22 + 8)
+  -- Place the rows now that the column width is known.
+  for i = 1, #items do
+    local row = menu.rows[i]
+    local column, line = math.floor((i - 1) / perColumn), (i - 1) % perColumn
+    row:ClearAllPoints()
+    row:SetPoint("TOPLEFT", 4 + column * width, -4 - line * 22)
+    row:SetWidth(width - 2)
+  end
+  local columns = math.ceil(#items / math.max(perColumn, 1))
+  menu:SetSize(columns * width + 8, perColumn * 22 + 8)
   menu:ClearAllPoints()
   menu:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -2)
   menu.owner = owner

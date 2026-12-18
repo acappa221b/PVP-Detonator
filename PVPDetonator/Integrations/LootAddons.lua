@@ -132,7 +132,7 @@ end
 -- AtlasLoot keeps its loot tables in AtlasLoot.ItemDB.Storage[module][content].items[part][difficulty]
 -- = { { position, itemID }, ... }. Its BiS and PvP modules load on demand: we load them only when
 -- you open the list menu of the Gear screen, and only if AtlasLoot itself is on.
-local AL_MODULES = { "AtlasLootClassic_BiS", "AtlasLootClassic_PvP" }
+local AL_MODULES = { "AtlasLootClassic_BiS" } -- its PvP lists: our own data has every PvP reward
 local external -- { { key, from, name, parts = { { label, ids } } } }, read once
 
 local function LoadOnDemand(name)
@@ -226,6 +226,38 @@ function LootAddons.ExternalList(key)
     end
   end
   return nil
+end
+
+-- AtlasLoot's BiS list of each of our specs (its content key in AtlasLootClassic_BiS).
+local AL_SPEC = {
+  ["rogue-combat"] = "Rogue", ["hunter-beast-mastery"] = "HunterBM", ["hunter-marksmanship"] = "HunterMM",
+  ["hunter-survival"] = "HunterSV", ["druid-balance"] = "DruidBalance", ["druid-feral-tank"] = "DruidBear",
+  ["druid-feral"] = "DruidCat", ["druid-restoration"] = "DruidResto", ["warrior-arms"] = "WarriorArms",
+  ["warrior-fury"] = "WarriorFury", ["warrior-protection"] = "WarriorProtection", ["paladin-holy"] = "PalHoly",
+  ["paladin-protection"] = "PalProt", ["paladin-retribution"] = "PalRet", ["priest-holy"] = "PriestHoly",
+  ["priest-shadow"] = "PriestShadow", ["shaman-elemental"] = "ShamanEle", ["shaman-enhancement"] = "ShamanEnh",
+  ["shaman-restoration"] = "ShamanResto", ["mage-arcane"] = "MageArc", ["mage-frost"] = "MageFrost",
+  ["warlock-affliction"] = "WarlockAff", ["warlock-demonology"] = "WarlockDemonology",
+  ["warlock-destruction"] = "WarlockDestruction",
+}
+
+-- The item IDs of a spec's list in the loot addons (empty without them), in their order.
+function LootAddons.SpecItems(specId)
+  local key = AL_SPEC[specId]
+  if not key or not LootAddons.HasAtlasLoot() then
+    return {}
+  end
+  local list = LootAddons.ExternalList("AtlasLootClassic_BiS:" .. key)
+  local out, seen = {}, {}
+  for _, part in ipairs(list and list.parts or {}) do
+    for _, id in ipairs(part.ids) do
+      if not seen[id] then
+        seen[id] = true
+        out[#out + 1] = id
+      end
+    end
+  end
+  return out
 end
 
 function LootAddons.HasAtlasLoot()

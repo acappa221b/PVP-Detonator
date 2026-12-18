@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.6.0
+
+- Removed: the score windows of Arathi Basin and the other battlegrounds. The game's own score bar
+  is used again in every battleground.
+- New: your honorable kills on the overview, in big numbers under a skull. It also shows today's
+  kills and your killing blows in the saved matches.
+- Gear: one list menu, with no menus inside menus. It has all gear, all PvP items, then the BiS list
+  of every spec (your class first). A spec's list joins our data and the same list of your loot
+  addons. The lists do not show which addon an item comes from.
+- Gear: each item shows once. The same item in many copies (one per level, one per side) now shows
+  as one row, the best copy you can use.
+
 ## v0.5.3
 
 Fix: "PVPDetonator has been blocked from an action only available to the Blizzard UI" and the

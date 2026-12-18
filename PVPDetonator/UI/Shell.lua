@@ -276,6 +276,6 @@ local function Dirty()
   end)
 end
 for _, name in ipairs({ "CurrencyChanged", "RankChanged", "MatchStarted", "MatchEnded", "MatchSaved",
-  "MatchUpdated", "PurchaseSaved", "GearListChanged", "ItemInfoReceived" }) do
+  "MatchUpdated", "KillsChanged", "PurchaseSaved", "GearListChanged", "ItemInfoReceived" }) do
   ns.Events.On(name, Dirty)
 end

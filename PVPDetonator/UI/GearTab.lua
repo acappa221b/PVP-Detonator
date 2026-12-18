@@ -68,7 +68,7 @@ local function CostLine(id, entry)
     if from == "manual" or from == "bis" then
       return L["FROM_MANUAL"]
     end
-    return string.format(L["FROM_ADDON"], tostring(from or "?"))
+    return L["FROM_LIST"]
   end
   local parts = {}
   if data.rank then
@@ -116,7 +116,7 @@ local function UpdateRow(row, data)
 end
 
 ---------------------------------------------------------------- which list
--- config gearList: "all", "bis:<spec id>" or "ext:<loot addon list key>". Nothing set: your class's BiS.
+-- config gearList: "gear", "all" or "bis:<spec id>". Nothing set: your class's first spec.
 local function CurrentList()
   local key = ns.DB.Config("gearList")
   if key == nil then
@@ -126,14 +126,9 @@ local function CurrentList()
   if key == "gear" then
     return { kind = "gear", cat = ns.DB.Config("gearCat") or "all" }, L["GEAR_ALL"]
   end
-  local kind, value = key:match("^(%a+):(.+)$")
-  if kind == "bis" and ns.BiS.Spec(value) then
-    return { kind = "bis", spec = value, variant = ns.BiS.Tier(), hideRaid = ns.BiS.HideRaid() }, ns.BiS.SpecLabel(value)
-  elseif kind == "ext" then
-    local ext = ns.LootAddons.ExternalList(value)
-    if ext then
-      return { kind = "ext", key = value }, ext.from .. ": " .. ext.name
-    end
+  local spec = key:match("^bis:(.+)$")
+  if spec and ns.BiS.Spec(spec) then
+    return { kind = "bis", spec = spec, variant = ns.BiS.Tier(), hideRaid = ns.BiS.HideRaid() }, ns.BiS.SpecLabel(spec)
   end
   return nil, L["BIS_ALL_ITEMS"]
 end
@@ -143,75 +138,31 @@ local function SetList(key)
   ns.Shell.RefreshCurrent()
 end
 
--- The list menu: all items, then a class (its specs open next), then the loot addons' lists.
+-- The list menu: one flat list. All gear, all PvP items, then the BiS list of every spec (your
+-- class first, each in its class color). A spec's list joins our data and the loot addons' list.
 local function ListMenu(owner)
-  local current = ns.DB.Config("gearList")
+  local current = ns.DB.Config("gearList") or (ns.BiS.DefaultSpec() and ("bis:" .. ns.BiS.DefaultSpec()))
   local items = {
-    { label = L["GEAR_ALL_MENU"], checked = current == "gear", onClick = function() SetList("gear") end },
+    { label = L["GEAR_ALL"], checked = current == "gear", onClick = function() SetList("gear") end },
     { label = L["BIS_ALL_ITEMS"], checked = current == "all", onClick = function() SetList("all") end },
   }
+  local mine = ns.Compat.PlayerClass()
+  local classes = { mine }
   for _, class in ipairs(ns.BiS.CLASS_ORDER) do
-    local specs = ns.BiS.Specs(class)
-    if #specs > 0 then
-      local colors = rawget(_G, "RAID_CLASS_COLORS")
-      local color = type(colors) == "table" and colors[class]
-      local label = ns.BiS.ClassName(class)
+    if class ~= mine then
+      classes[#classes + 1] = class
+    end
+  end
+  local colors = rawget(_G, "RAID_CLASS_COLORS")
+  for _, class in ipairs(classes) do
+    local color = type(colors) == "table" and colors[class]
+    for _, spec in ipairs(ns.BiS.Specs(class)) do
+      local label = ns.BiS.SpecLabel(spec.id)
       if color and color.colorStr then
         label = "|c" .. color.colorStr .. label .. "|r"
       end
-      items[#items + 1] = {
-        label = string.format(L["BIS_CLASS_MENU"], label),
-        checked = class == ns.Compat.PlayerClass(),
-        onClick = function()
-          local sub = {}
-          for _, spec in ipairs(specs) do
-            sub[#sub + 1] = {
-              label = ns.BiS.SpecLabel(spec.id),
-              checked = current == "bis:" .. spec.id,
-              onClick = function() SetList("bis:" .. spec.id) end,
-            }
-          end
-          W.PopupMenu(owner, sub)
-        end,
-      }
-    end
-  end
-  -- AtlasLoot (when it is installed): its BiS and PvP lists, read in the game.
-  if ns.LootAddons.HasAtlasLoot() then
-    local groups, order = {}, {}
-    for _, list in ipairs(ns.LootAddons.ExternalLists(true)) do
-      if not groups[list.module] then
-        groups[list.module] = {}
-        order[#order + 1] = list.module
-      end
-      local g = groups[list.module]
-      g[#g + 1] = list
-    end
-    for _, module in ipairs(order) do
-      local lists = groups[module]
-      local CHUNK = 22
-      for first = 1, #lists, CHUNK do
-        local part = math.floor(first / CHUNK) + 1
-        local name = module:gsub("^AtlasLootClassic_", "AtlasLoot ")
-        if #lists > CHUNK then
-          name = name .. " (" .. part .. ")"
-        end
-        items[#items + 1] = {
-          label = name .. "  >",
-          onClick = function()
-            local sub = {}
-            for i = first, math.min(#lists, first + CHUNK - 1) do
-              local list = lists[i]
-              sub[#sub + 1] = {
-                label = list.name,
-                checked = current == "ext:" .. list.key,
-                onClick = function() SetList("ext:" .. list.key) end,
-              }
-            end
-            W.PopupMenu(owner, sub)
-          end,
-        }
-      end
+      local key = "bis:" .. spec.id
+      items[#items + 1] = { label = label, checked = current == key, onClick = function() SetList(key) end }
     end
   end
   W.PopupMenu(owner, items)
@@ -338,10 +289,6 @@ local function Build(page)
   page.List:SetPoint("BOTTOMRIGHT", -6, 30)
   page.Count = W.Text(catalog, 10, false, C.muted, "RIGHT")
   page.Count:SetPoint("BOTTOMRIGHT", -12, 10)
-  page.Addons = W.Text(catalog, 10, false, C.muted)
-  page.Addons:SetPoint("BOTTOMLEFT", 12, 10)
-  page.Addons:SetPoint("RIGHT", page.Count, "LEFT", -8, 0)
-  page.Addons:SetWordWrap(false)
   page.Empty = W.Empty(catalog, L["CATALOG_EMPTY"])
   page.Empty:SetPoint("CENTER")
   page.Empty:SetWidth(340)
@@ -474,9 +421,6 @@ local function WhereText(id, entry)
   if bis then
     return bis
   end
-  if entry and entry.from and entry.from ~= "manual" and entry.from ~= "bis" then
-    return string.format(L["WHERE_ADDON"], tostring(entry.from))
-  end
   return L["WHERE_UNKNOWN"]
 end
 
@@ -494,7 +438,7 @@ local function HowText(id)
   end
   local tip = ns.LootAddons.TooltipLines(id)
   if tip then
-    extra[#extra + 1] = W.Hex(C.muted) .. tip.from .. ":|r " .. table.concat(tip.lines, " · ")
+    extra[#extra + 1] = W.Hex(C.muted) .. table.concat(tip.lines, " · ") .. "|r"
   end
   if not data then
     local how = ns.BiS.HowText(id)
@@ -653,18 +597,6 @@ local function Refresh(page)
   page.List:SetData(rows)
   page.Count:SetText(string.format(L["N_ITEMS"], #rows))
   page.Empty:SetShown(#rows == 0)
-
-  -- Loot addons found.
-  local found = ns.LootAddons.Detect()
-  if #found > 0 then
-    local names = {}
-    for _, a in ipairs(found) do
-      names[#names + 1] = (a.loaded and W.Hex(C.win) or W.Hex(C.muted)) .. a.title .. "|r"
-    end
-    page.Addons:SetText(L["LOOT_ADDONS"] .. ": " .. table.concat(names, ", "))
-  else
-    page.Addons:SetText(L["LOOT_ADDONS_NONE"])
-  end
 
   -- The bag: tracked items, the ones you miss first.
   local tracked = {}

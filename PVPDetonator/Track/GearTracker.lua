@@ -35,6 +35,21 @@ function GearTracker.NameOf(id)
   return name or (ns.BiS and ns.BiS.Name(id)) or nil
 end
 
+-- One row per item name: the same item comes in many copies (one per level, one per side). The rows
+-- are sorted best first, so the first copy of a name is kept. group: names repeat only inside a group.
+local function OnePerName(rows, group)
+  local out, seen = {}, {}
+  for _, row in ipairs(rows) do
+    local key = (group and group(row) or "") .. "|" .. tostring(row.name):lower()
+    if not seen[key] then
+      seen[key] = true
+      out[#out + 1] = row
+    end
+  end
+  return out
+end
+GearTracker.OnePerName = OnePerName
+
 -- The complete gear catalog (list.kind = "gear"): every item with a known source, best first.
 -- Fast: it only uses our data (no item requests to the server for thousands of items).
 -- list.cat = a kind of source or "all". usableOnly: your class, side and level.
@@ -62,11 +77,11 @@ local function GearRows(list, opts)
       rows[#rows + 1] = { id = id, name = it.n or ("item:" .. id), entry = { from = "bis" }, gear = true }
     end
   end
-  return rows
+  return OnePerName(rows)
 end
 
--- The rows of a list (a BiS list of ours, or a list of a loot addon), slot by slot.
--- list = { kind = "bis", spec, variant } or { kind = "ext", key }.
+-- The rows of a spec's BiS list, slot by slot: our list, and the same spec's list of the loot addons.
+-- list = { kind = "bis", spec, variant, hideRaid }.
 local function ListRows(list, opts)
   if list.kind == "gear" then
     return GearRows(list, opts)
@@ -74,18 +89,10 @@ local function ListRows(list, opts)
   local text = opts.text and opts.text ~= "" and opts.text:lower() or nil
   local catalog = GearTracker.Catalog()
   local source = {}
-  if list.kind == "bis" then
-    for _, r in ipairs(ns.BiS.List(list.spec, Compat.Faction(), list.variant, list.hideRaid)) do
-      source[#source + 1] = { id = r.id, group = ns.BiS.SlotRank(r.slot), order = r.order, pick = r.pick,
-        slotKey = ns.BiS.ListSlotKey(r.slot) }
-    end
-  elseif list.kind == "ext" then
-    local ext = ns.LootAddons.ExternalList(list.key)
-    for g, part in ipairs(ext and ext.parts or {}) do
-      for i, id in ipairs(part.ids) do
-        source[#source + 1] = { id = id, group = g, order = i, pick = i == 1, label = part.label }
-      end
-    end
+  local extra = ns.LootAddons.SpecItems(list.spec)
+  for _, r in ipairs(ns.BiS.List(list.spec, Compat.Faction(), list.variant, list.hideRaid, extra)) do
+    source[#source + 1] = { id = r.id, group = ns.BiS.SlotRank(r.slot), order = r.order, pick = r.pick,
+      slotKey = ns.BiS.ListSlotKey(r.slot) }
   end
   local rows = {}
   for _, r in ipairs(source) do
@@ -106,7 +113,7 @@ local function ListRows(list, opts)
     if keep then
       rows[#rows + 1] = {
         id = r.id, name = name or ("item:" .. r.id),
-        entry = catalog[r.id] or { from = list.kind == "bis" and "bis" or "AtlasLoot" },
+        entry = catalog[r.id] or { from = "bis" },
         list = { group = r.group, order = r.order, pick = r.pick, label = r.label },
       }
     end
@@ -117,7 +124,7 @@ local function ListRows(list, opts)
     end
     return a.list.order < b.list.order
   end)
-  return rows
+  return OnePerName(rows, function(row) return row.list.group end)
 end
 
 -- The catalog for the screen, sorted: rank, then slot, then name.
@@ -167,9 +174,14 @@ function GearTracker.Filtered(opts)
     if ra ~= rb then
       return ra < rb
     end
-    return a.name < b.name
+    if a.name ~= b.name then
+      return a.name < b.name
+    end
+    -- The same name: the best copy first (it is the one kept).
+    local ia, ib = ns.BiS.Item(a.id), ns.BiS.Item(b.id)
+    return (ia and ia.i or 0) > (ib and ib.i or 0)
   end)
-  return rows
+  return OnePerName(rows)
 end
 
 function GearTracker.IsTracked(id)

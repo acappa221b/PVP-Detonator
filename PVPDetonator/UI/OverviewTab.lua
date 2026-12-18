@@ -8,11 +8,36 @@ local C = W.COLORS
 local Util = ns.Util
 
 local function Build(page)
-  -- Rank card (wide, on top).
+  -- Kills card (top right): a skull, and your honorable kills in big numbers.
+  local kills = W.Card(page, C.panel)
+  kills:SetPoint("TOPRIGHT", 0, 0)
+  kills:SetSize(220, 150)
+  kills.Skull = kills:CreateTexture(nil, "ARTWORK")
+  kills.Skull:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame-Skull")
+  kills.Skull:SetSize(40, 40)
+  kills.Skull:SetPoint("TOP", 0, -12)
+  kills.Count = W.Text(kills, 38, true, C.loss, "CENTER")
+  kills.Count:SetPoint("TOP", kills.Skull, "BOTTOM", 0, -4)
+  kills.Caption = W.Caption(kills, L["KILLS"])
+  kills.Caption:SetPoint("TOP", kills.Count, "BOTTOM", 0, -4)
+  kills.Sub = W.Text(kills, 11, false, C.muted, "CENTER")
+  kills.Sub:SetPoint("TOP", kills.Caption, "BOTTOM", 0, -4)
+  kills:EnableMouse(true)
+  kills:SetScript("OnEnter", function(self)
+    local k = ns.Kills.Summary()
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine(L["KILLS"], 1, 1, 1)
+    GameTooltip:AddLine(string.format(L["KILLS_TIP"], Util.Number(k.total), Util.Number(k.today), Util.Number(k.kb)), nil, nil, nil, true)
+    GameTooltip:Show()
+  end)
+  kills:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  page.Kills = kills
+
+  -- Rank card (wide, on top, left of the kills).
   local rank = W.Card(page, C.panel)
   rank:SetPoint("TOPLEFT", 0, 0)
-  rank:SetPoint("RIGHT", 0, 0)
-  rank:SetHeight(104)
+  rank:SetPoint("RIGHT", kills, "LEFT", -10, 0)
+  rank:SetHeight(150)
   rank.Badge = W.Icon(rank, 64)
   rank.Badge:SetPoint("LEFT", 18, 0)
   rank.Title = W.Text(rank, 20, true)
@@ -139,6 +164,10 @@ local function Refresh(page)
     r.BarText:SetText("MAX")
     r.Next:SetText(L["RANK_MAXED"])
   end
+
+  local k = ns.Kills.Summary()
+  page.Kills.Count:SetText(Util.Number(k.total))
+  page.Kills.Sub:SetText(string.format(L["KILLS_SUB"], Util.Number(k.today), Util.Number(k.kb)))
 
   local honor = ns.Currency.HonorSummary()
   local cards = page.Cards
