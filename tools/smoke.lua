@@ -327,6 +327,74 @@ RunTimers()
 Check(ns.Matches.List()[1].result == "win", "mercenary win counted as a win")
 Check(ns.Matches.Summary("wsg").wins == 2, "WSG wins 2 after one more win")
 GetBattlefieldArenaFaction = nil
+-- WoW: Forever's own API: the scoreboard is secret until the match ends; rank points are a faction.
+do
+  local SECRET = setmetatable({}, { __lt = function() error("secret") end, __le = function() error("secret") end,
+    __concat = function() error("secret") end })
+  issecretvalue = function(v) return v == SECRET end
+  local oldScore, oldRun = GetBattlefieldScore, GetBattlefieldInstanceRunTime
+  GetBattlefieldScore = nil
+  GetBattlefieldInstanceRunTime = function() return 0 end
+  UnitGUID = function() return "Player-1" end
+  local open, points, requests = false, 600, 0
+  RequestBattlefieldScoreData = function() requests = requests + 1 end
+  C_PvP = { GetActiveMatchDuration = function() return 0 end,
+    GetScoreInfoByPlayerGuid = function()
+      local function V(n) return open and n or SECRET end
+      return { name = "Tester", faction = 0, classToken = "WARRIOR", killingBlows = V(7), honorableKills = V(31),
+        deaths = V(0), honorGained = V(400), damageDone = V(9), healingDone = V(0) }
+    end }
+  C_PvP.GetScoreInfo = C_PvP.GetScoreInfoByPlayerGuid
+  local TOTAL = { [3] = 2700, [4] = 3900, [5] = 5250, [11] = 16600 }
+  C_MajorFactions = {
+    GetMajorFactionProgressionInfo = function(id)
+      if id == 2800 then
+        return { renownLevel = 4, renownReputationEarned = points, renownLevelThreshold = 1350, maxLevel = 14,
+          currentWeekProgressiveMaxLevel = 11, previousWeekProgressiveMaxLevel = 5 }
+      end
+    end,
+    GetTotalReputationForRenownLevel = function(_, level) return TOTAL[level] or 0 end,
+  }
+  ns.Rank.Read()
+  local r = ns.Rank.Info()
+  Check(r.rank == 4 and r.rp == 4500 and r.exact and r.rpLeft == 750, "Forever: exact rank points from the game")
+  Check(r.rpCap == 16600 and r.capWeek == 11350, "Forever: weekly cap from the game")
+  world.winner, world.bgStatus = nil, "active"
+  Fire("UPDATE_BATTLEFIELD_STATUS")
+  RunTimers()
+  Check(ns.Compat.MyScore() == nil, "Forever: hidden score is not read")
+  Check(ns.Compat.ScoreRow(1).healing == nil, "Forever: hidden healing is not read")
+  ns.Healers.ReadScore()
+  world.winner = 0
+  Fire("UPDATE_BATTLEFIELD_SCORE")
+  Check(ns.Matches.Current().result == "win" and ns.Matches.Current().kb == nil, "Forever: won, score still hidden")
+  open = true
+  Fire("PVP_MATCH_COMPLETE", 0, 886)
+  RunTimers()
+  Check(requests > 0, "Forever: asks for the final score")
+  points = 700
+  Fire("UPDATE_FACTION")
+  RunTimers()
+  world.bgStatus = nil
+  Fire("UPDATE_BATTLEFIELD_STATUS")
+  RunTimers()
+  points = 725
+  Fire("UPDATE_FACTION")
+  RunTimers()
+  local m = ns.Matches.List()[1]
+  Check(m.kb == 7 and m.hk == 31 and m.deaths == 0, "Forever: kills and deaths saved when the match ends")
+  Check(m.duration == 886, "Forever: match time from the game")
+  Check(m.rp == 125, "Forever: rank points of the match, also just after it")
+  Check(ns.Matches.Duration({ at = 100, closedAt = 700, duration = 0 }) == 600, "old matches with 0:00 get a time")
+  ns.Shell.Show("matches")
+  RunTimers()
+  -- Put the old client back.
+  table.remove(ns.Matches.List(), 1)
+  C_PvP, C_MajorFactions, issecretvalue, UnitGUID = nil, nil, nil, nil
+  GetBattlefieldScore, GetBattlefieldInstanceRunTime = oldScore, oldRun
+  ns.Rank.Read()
+  Check(ns.Rank.Info().rank == 4 and ns.Rank.Info().rp == 4625, "Forever: the last exact points stay when the game is not ready")
+end
 -- The cost of the list.
 ns.GearTracker.Toggle(272699)
 local cost = ns.GearTracker.CostLeft()

@@ -1,9 +1,11 @@
 -- PvP Detonator: finds the enemy healers in a battleground and marks them on their name plates.
 --
--- From the battleground scoreboard (GetBattlefieldScore): an enemy priest, paladin, druid or shaman
+-- From the battleground scoreboard (Compat.ScoreRow): an enemy priest, paladin, druid or shaman
 -- whose healing is high, and higher than their damage, is a healer. The scoreboard is asked for
 -- every 15 seconds while you are in a battleground.
 -- (Not from the combat log: in WoW Forever the game blocks addons that listen to the combat log.)
+-- Known limit: WoW: Forever hides damage and healing from addons until the match ends, so on that
+-- client no healer is found while you fight.
 -- The mark: a small green cross above the name plate. On by default in battlegrounds only.
 local _, ns = ...
 
@@ -80,14 +82,10 @@ function Healers.ReadScore()
   if not active then
     return
   end
-  local n = tonumber(Call(rawget(_G, "GetNumBattlefieldScores"))) or 0
-  local get = rawget(_G, "GetBattlefieldScore")
-  for i = 1, n do
-    -- name, killingBlows, honorableKills, deaths, honorGained, faction, rank, race, class, classToken,
-    -- damageDone, healingDone
-    local name, _, _, _, _, faction, _, _, _, classToken, damage, healing = Call(get, i)
-    if name then
-      Healers.OnScoreRow(name, faction, classToken, damage, healing)
+  for i = 1, ns.Compat.ScoreCount() do
+    local row = ns.Compat.ScoreRow(i)
+    if row and row.name then
+      Healers.OnScoreRow(row.name, row.faction, row.classToken, row.damage, row.healing)
     end
   end
 end

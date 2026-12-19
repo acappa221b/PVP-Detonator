@@ -4,7 +4,7 @@
 -- AFTER_SECONDS after you leave (the bonus honor and the marks often come a moment later).
 --
 -- <match> = { at, bg (key or name), result ("win"/"loss"/"left"), duration, honor, marks = { [bgKey] = n },
---             kb, hk, deaths, faction }
+--             kb, hk, deaths, faction, rp (Rank Points gained; nil = not known) }
 local _, ns = ...
 
 local Matches = {}
@@ -45,6 +45,7 @@ local function Start(mapName)
     honor = 0,
     marks = {},
     faction = Compat.Faction(),
+    rp = Compat.RankPoints() and 0 or nil,
   }
   -- The team is known a moment after you enter: read it then (mercenary mode changes it).
   ns.Events.After(5, function()
@@ -55,9 +56,24 @@ local function Start(mapName)
   ns.Events.Fire("MatchStarted", current)
 end
 
+-- Your line of the score. The game hides it until the match is over, so we look again at every
+-- scoreboard update after the end.
+local function ReadScore()
+  local score = current and Compat.MyScore()
+  if score then
+    current.kb, current.hk, current.deaths = score.kb, score.hk, score.deaths
+    current.scoreHonor = score.honor
+    ns.Events.Fire("MatchUpdated", current)
+  end
+end
+
 -- The game ended (scoreboard with a winner): win or loss, and your line of the score.
 local function ReadEnd()
-  if not current or current.result then
+  if not current then
+    return
+  end
+  if current.result then
+    ReadScore()
     return
   end
   local winner = Compat.Winner()
@@ -69,11 +85,16 @@ local function ReadEnd()
   end
   local mine = current.team or Compat.MyTeam()
   current.result = (winner == mine) and "win" or "loss"
-  current.duration = Compat.RunTime()
-  local score = Compat.MyScore()
-  if score then
-    current.kb, current.hk, current.deaths = score.kb, score.hk, score.deaths
-    current.scoreHonor = score.honor
+  current.duration = current.duration or Compat.RunTime()
+  ReadScore()
+  -- The final numbers can come a moment later: ask for them.
+  for _, wait in ipairs({ 1, 3, 8 }) do
+    ns.Events.After(wait, function()
+      if current and current.result then
+        Compat.RequestScore()
+        ReadScore()
+      end
+    end, "match score")
   end
   ns.Events.Fire("MatchEnded", current)
 end
@@ -83,10 +104,14 @@ local function Close()
     return
   end
   local match = current
-  current = nil
+  -- One more look (the event order is not always the same).
   if not match.result then
-    ReadEnd() -- one more look (the event order is not always the same)
+    ReadEnd()
   end
+  if not match.kb then
+    ReadScore()
+  end
+  current = nil
   match.result = match.result or "left"
   match.duration = match.duration or (time() - match.at)
   match.closedAt = time()
@@ -159,6 +184,25 @@ ns.Events.On("MarkGained", function(key, n)
   end
   ns.Events.Fire("MatchUpdated", m)
 end)
+
+ns.Events.On("RankPointsGained", function(amount)
+  local m = Target()
+  if m then
+    m.rp = (m.rp or 0) + amount
+    ns.Events.Fire("MatchUpdated", m)
+  end
+end)
+
+-- How long a match took. Old versions saved 0 for many: then, from when you came in to when you left.
+function Matches.Duration(match)
+  if (match.duration or 0) > 0 then
+    return match.duration
+  end
+  if match.closedAt and match.at and match.closedAt > match.at then
+    return match.closedAt - match.at
+  end
+  return nil
+end
 
 function Matches.Current()
   return current
@@ -249,4 +293,11 @@ for _, event in ipairs({ "UPDATE_BATTLEFIELD_STATUS", "PLAYER_ENTERING_WORLD", "
   end)
 end
 ns.Events.OnGame("UPDATE_BATTLEFIELD_SCORE", ReadEnd)
+ns.Events.OnGame("PVP_MATCH_COMPLETE", function(_, duration)
+  duration = tonumber(duration) or 0
+  if current and duration > 0 then
+    current.duration = math.floor(duration)
+  end
+  ReadEnd()
+end)
 ns.Events.On("Ready", Check)

@@ -1,6 +1,8 @@
 -- PvP Detonator: your rank and Rank Points (RP).
 --
--- WoW: Forever does not answer the old rank API (UnitPVPRank gives 0). So we also read the text of the
+-- Best source: Compat.RankPoints (source = "api"), exact and always there. We read it at every
+-- reputation change, and what it grows goes to the match you play ("RankPointsGained").
+-- Without it: the old rank API (UnitPVPRank), which gives 0 in WoW: Forever, and the text of the
 -- game's own PvP window when you open it:
 --   "Rank 2 - Grunt", "Rank Points: 225 / 1050", "Total Rank Progress: 1875 / 16600",
 --   "Cap increase this week: 4450".
@@ -109,7 +111,7 @@ local function CollectTexts(frame, texts, depth)
   end
 end
 
-local function Save(found)
+local function Save(found, source)
   if not found or not ns.DB.char then
     return false
   end
@@ -134,7 +136,7 @@ local function Save(found)
     saved.rpIn, saved.rpInMax = found.rpIn, found.rpInMax
   end
   saved.capWeek = found.capWeek or saved.capWeek
-  saved.source = "window"
+  saved.source = source or "window"
   saved.at = time()
   saved.highest = math.max(saved.highest or 0, saved.rank or 0)
   if before and saved.rank and saved.rank > before then
@@ -145,6 +147,9 @@ local function Save(found)
 end
 
 function Rank.ScanFrame(frame)
+  if ns.DB.char and ns.DB.char.rank.source == "api" then
+    return true
+  end
   local texts = {}
   CollectTexts(frame, texts, 0)
   local found = Rank.ParseTexts(texts)
@@ -199,8 +204,8 @@ function Rank.Info()
   local rank, title, progress = ns.Compat.GetRank()
   local saved = ns.DB.char and ns.DB.char.rank or {}
   local rp, exact
-  if (rank or 0) == 0 and saved.source == "window" and (saved.rank or 0) > 0 then
-    -- The game API gave nothing: use what the PvP window said.
+  if saved.source == "api" or ((rank or 0) == 0 and saved.source == "window" and (saved.rank or 0) > 0) then
+    -- The exact points (or, when the old API gave nothing, what the PvP window said).
     rank, title = saved.rank, nil
     if saved.rpIn and saved.rpInMax and saved.rpInMax > 0 then
       progress = saved.rpIn / saved.rpInMax
@@ -235,14 +240,37 @@ function Rank.Info()
   }
 end
 
+-- The exact points from the game. Returns true when the client has them.
+local lastTotal -- at the last read of this session (points won while away are not a match's)
+local function ReadPoints()
+  local found = ns.Compat.RankPoints()
+  if not found then
+    return false
+  end
+  local saved = ns.DB.char.rank
+  if found.rpTotal == 0 and (saved.rpExact or 0) > 0 and not lastTotal then
+    return saved.source == "api" -- just logged in: the game does not have the numbers yet
+  end
+  local gained = lastTotal and found.rpTotal - lastTotal or 0
+  lastTotal = found.rpTotal
+  if saved.source ~= "api" or saved.rpExact ~= found.rpTotal or saved.rank ~= found.rank
+    or saved.rpCap ~= found.rpCap or saved.capWeek ~= (found.capWeek or saved.capWeek) then
+    Save(found, "api")
+  end
+  if gained > 0 then
+    ns.Events.Fire("RankPointsGained", gained)
+  end
+  return true
+end
+
 local function Read()
-  if not ns.DB.char then
+  if not ns.DB.char or ReadPoints() then
     return
   end
   local rank, _, progress = ns.Compat.GetRank()
   local saved = ns.DB.char.rank
-  if (rank or 0) == 0 and saved.source == "window" then
-    ns.Events.Fire("RankChanged") -- the old API is empty here: keep what the PvP window said
+  if (rank or 0) == 0 and (saved.source == "window" or saved.source == "api") then
+    ns.Events.Fire("RankChanged") -- the old API is empty here: keep the exact points we have
     return
   end
   local before = saved.rank
@@ -302,8 +330,8 @@ end
 
 local function Watch()
   ns.Events.After(2, Watch, "rank watch")
-  if not ns.DB.char then
-    return
+  if not ns.DB.char or ns.DB.char.rank.source == "api" then
+    return -- the exact points come from the game: no window to read
   end
   if not known then
     local name = ns.DB.Config("rankFrame")
@@ -356,6 +384,21 @@ ns.Events.On("Ready", function()
   Watch()
 end)
 ns.Events.OnGame("PLAYER_PVP_RANK_CHANGED", Read)
+-- Reputation changes come in bursts: read once, a moment after.
+local readPending = false
+local function ReadSoon()
+  if readPending then
+    return
+  end
+  readPending = true
+  ns.Events.After(0.5, function()
+    readPending = false
+    Read()
+  end, "rank points")
+end
+for _, event in ipairs({ "UPDATE_FACTION", "MAJOR_FACTION_RENOWN_LEVEL_CHANGED", "PVP_MATCH_COMPLETE" }) do
+  ns.Events.OnGame(event, ReadSoon)
+end
 ns.Events.OnGame("PLAYER_ENTERING_WORLD", function()
   ns.Events.After(2, Read)
 end)

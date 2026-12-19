@@ -12,11 +12,12 @@ local filter = "all"
 -- Columns: { key, width, justify }
 local COLUMNS = {
   { key = "COL_RESULT", width = 70 },
-  { key = "COL_BG", width = 190 },
-  { key = "COL_DATE", width = 100 },
+  { key = "COL_BG", width = 172 },
+  { key = "COL_DATE", width = 92 },
   { key = "COL_TIME", width = 60, justify = "RIGHT" },
-  { key = "COL_HONOR", width = 90, justify = "RIGHT" },
-  { key = "COL_MARKS", width = 80, justify = "RIGHT" },
+  { key = "COL_HONOR", width = 74, justify = "RIGHT" },
+  { key = "COL_RP", width = 66, justify = "RIGHT" },
+  { key = "COL_MARKS", width = 68, justify = "RIGHT" },
   { key = "COL_KB", width = 50, justify = "RIGHT" },
   { key = "COL_HK", width = 50, justify = "RIGHT" },
   { key = "COL_DEATHS", width = 64, justify = "RIGHT" },
@@ -41,7 +42,7 @@ local function CreateRow(list, index)
   local row = W.ListRow(list, index)
   row.Result = W.Chip(row, "", C.muted, 18)
   row.BGBox = CreateFrame("Frame", nil, row)
-  row.BGBox:SetSize(180, 20)
+  row.BGBox:SetSize(164, 20)
   row.Icon = W.Icon(row.BGBox, 18)
   row.Icon:SetPoint("LEFT", 0, 0)
   row.BG = W.Text(row.BGBox, 12, true)
@@ -49,11 +50,12 @@ local function CreateRow(list, index)
   row.Date = W.Text(row, 11, false, C.muted)
   row.Time = W.Text(row, 11, false, C.muted)
   row.Honor = W.Text(row, 12, true, C.honor)
+  row.RP = W.Text(row, 12, true, C.accent)
   row.Marks = W.Text(row, 12, true)
   row.KB = W.Text(row, 11, false)
   row.HK = W.Text(row, 11, false)
   row.Deaths = W.Text(row, 11, false)
-  Place(row, { row.Result, row.BGBox, row.Date, row.Time, row.Honor, row.Marks, row.KB, row.HK, row.Deaths })
+  Place(row, { row.Result, row.BGBox, row.Date, row.Time, row.Honor, row.RP, row.Marks, row.KB, row.HK, row.Deaths })
   return row
 end
 
@@ -62,8 +64,10 @@ local function UpdateRow(row, match)
   row.Icon:SetIcon(ns.Marks.Icon(match.bg))
   row.BG:SetText(ns.Marks.Name(match.bg))
   row.Date:SetText(Util.When(match.at))
-  row.Time:SetText(match.duration and Util.Duration(match.duration) or "-")
+  local duration = ns.Matches.Duration(match)
+  row.Time:SetText(duration and Util.Duration(duration) or "-")
   row.Honor:SetText((match.honor or 0) > 0 and ("+" .. Util.Number(match.honor)) or "0")
+  row.RP:SetText(match.rp and (match.rp > 0 and "+" .. Util.Number(match.rp) or "0") or "-")
   local marks = 0
   for _, n in pairs(match.marks or {}) do
     marks = marks + n

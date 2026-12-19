@@ -203,6 +203,39 @@ function Compat.GetRank()
   return rank, name, progress
 end
 
+-- Your exact Rank Points. In WoW: Forever the PvP rank is a "major faction" (renown level = rank):
+-- the game's own PvP window reads it the same way. nil when the client does not have it (yet).
+--   { rank, rpIn, rpInMax, rpTotal, rpCap (this week), capWeek (more than last week) }
+local RANK_FACTION = 2800
+function Compat.RankPoints()
+  local api = rawget(_G, "C_MajorFactions")
+  if type(api) ~= "table" then
+    return nil
+  end
+  local info = Call(api.GetMajorFactionProgressionInfo, RANK_FACTION)
+  local rank = type(info) == "table" and tonumber(info.renownLevel)
+  local rpIn = rank and tonumber(info.renownReputationEarned)
+  if not rpIn then
+    return nil
+  end
+  local function TotalFor(level)
+    return level and tonumber((Call(api.GetTotalReputationForRenownLevel, RANK_FACTION, level))) or nil
+  end
+  local before = rank == 0 and 0 or TotalFor(rank)
+  if not before then
+    return nil
+  end
+  local cap, lastCap = TotalFor(info.currentWeekProgressiveMaxLevel), TotalFor(info.previousWeekProgressiveMaxLevel)
+  return {
+    rank = rank,
+    rpIn = rpIn,
+    rpInMax = tonumber(info.renownLevelThreshold),
+    rpTotal = before + rpIn,
+    rpCap = cap and cap > 0 and cap or nil,
+    capWeek = cap and lastCap and cap > lastCap and cap - lastCap or nil,
+  }
+end
+
 -- Honorable kills of the session / lifetime (old API; nil when missing).
 function Compat.GetKills()
   local todayHK = Call(rawget(_G, "GetPVPSessionStats"))
@@ -238,22 +271,80 @@ function Compat.MyTeam()
   return Compat.Faction() == "Horde" and 0 or 1
 end
 
+-- Seconds the match has run; nil when the client does not say (0 is no answer).
 function Compat.RunTime()
-  local ms = tonumber(Call(rawget(_G, "GetBattlefieldInstanceRunTime")))
-  return ms and math.floor(ms / 1000) or nil
+  local seconds = C_PvP and tonumber(Call(C_PvP.GetActiveMatchDuration)) or 0
+  if seconds <= 0 then
+    seconds = (tonumber(Call(rawget(_G, "GetBattlefieldInstanceRunTime"))) or 0) / 1000
+  end
+  return seconds >= 1 and math.floor(seconds) or nil
 end
 
--- The player's own line of the scoreboard: kills, deaths, honorable kills, honor gained.
+-- WoW: Forever hides the scoreboard numbers from addons while the match runs ("secret" values: an
+-- addon may not compare or save them). They open when the match ends. nil = hidden.
+local function Plain(value)
+  local secret = rawget(_G, "issecretvalue")
+  if secret and secret(value) then
+    return nil
+  end
+  return value
+end
+
+local function ScoreFromInfo(info)
+  if type(info) ~= "table" then
+    return nil
+  end
+  return {
+    name = Plain(info.name), faction = Plain(info.faction), classToken = Plain(info.classToken),
+    kb = Plain(info.killingBlows), hk = Plain(info.honorableKills), deaths = Plain(info.deaths),
+    honor = Plain(info.honorGained), damage = Plain(info.damageDone), healing = Plain(info.healingDone),
+  }
+end
+
+-- One line of the scoreboard. C_PvP.GetScoreInfo is the API of this client; the old
+-- GetBattlefieldScore is off by default there.
+function Compat.ScoreRow(index)
+  if C_PvP and C_PvP.GetScoreInfo then
+    return Call(ScoreFromInfo, (Call(C_PvP.GetScoreInfo, index)))
+  end
+  local old = rawget(_G, "GetBattlefieldScore")
+  if type(old) ~= "function" then
+    return nil
+  end
+  local ok, name, kb, hk, deaths, honor, faction, _, _, _, classToken, damage, healing = pcall(old, index)
+  if not ok or not name then
+    return nil
+  end
+  return { name = name, kb = kb, hk = hk, deaths = deaths, honor = honor, faction = faction,
+    classToken = classToken, damage = damage, healing = healing }
+end
+
+function Compat.ScoreCount()
+  return tonumber(Call(rawget(_G, "GetNumBattlefieldScores"))) or 0
+end
+
+function Compat.RequestScore()
+  Call(rawget(_G, "RequestBattlefieldScoreData"))
+end
+
+-- The player's own line of the scoreboard, or nil while it is hidden or not there.
 function Compat.MyScore()
-  local me = UnitName and UnitName("player")
-  local n = tonumber(Call(rawget(_G, "GetNumBattlefieldScores"))) or 0
-  for i = 1, n do
-    local name, killingBlows, honorableKills, deaths, honorGained = Call(rawget(_G, "GetBattlefieldScore"), i)
-    if name and me and (name == me or name:match("^([^%-]+)") == me) then
-      return { kb = killingBlows, hk = honorableKills, deaths = deaths, honor = honorGained }
+  local row
+  local guid = Call(rawget(_G, "UnitGUID"), "player")
+  if guid and C_PvP and C_PvP.GetScoreInfoByPlayerGuid then
+    row = Call(ScoreFromInfo, (Call(C_PvP.GetScoreInfoByPlayerGuid, guid)))
+  end
+  if not row then
+    local me = UnitName and UnitName("player")
+    for i = 1, Compat.ScoreCount() do
+      local r = Compat.ScoreRow(i)
+      if r and r.name and me and (r.name == me or r.name:match("^([^%-]+)") == me) then
+        row = r
+        break
+      end
     end
   end
-  return nil
+  return row and row.kb and row or nil
 end
 
 function Compat.Faction()

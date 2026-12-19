@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.7.1
+
+- Fix: killing blows, honorable kills and deaths of each match were always empty. The game moved the
+  scoreboard to a new API, and shows it to addons only when the match ends: we read it then.
+- New: the Matches page shows the Rank Points you won in each match.
+- Your rank and Rank Points now come straight from the game, always exact: no need to open the PvP
+  window.
+- Fix: many matches showed a time of 0:00.
+- Known limit: WoW Forever hides healing done from addons during a match, so the healer marks cannot
+  find enemy healers while you fight.
+
 ## v0.7.0
 
 - New: timers for every battleground, in a small panel of their own.
