@@ -3,7 +3,7 @@
 ## Notes: Your PvP hub: matches, honor, marks, rank and PvP gear in one window.
 ## Notes-ptBR: Seu hub de PvP: partidas, honra, marcas, rank e gear PvP em uma janela.
 ## Author: acappa221b
-## Version: 0.6.3
+## Version: 0.7.0
 ## X-License: GPL-3.0
 ## X-Curse-Project-ID: 1882459
 ## X-Website: https://www.curseforge.com/projects/1882459
@@ -35,6 +35,7 @@ Track\Rank.lua
 Track\Matches.lua
 Track\Kills.lua
 Track\Healers.lua
+Track\BGTimers.lua
 Track\Purchases.lua
 Track\GearTracker.lua
 Track\BiS.lua
@@ -50,5 +51,6 @@ UI\RankTab.lua
 UI\GearTab.lua
 UI\Minimap.lua
 UI\HealerMarks.lua
+UI\TimerPanel.lua
 
 Core\Init.lua

@@ -194,6 +194,11 @@ local function Build(page)
   end
   page.Totals = totals
 
+  -- The battleground timers' setup (on the page's title line).
+  page.Timers = W.Button(page, L["TIMER_TITLE"], 120, 26, function() ns.TimerPanel.ToggleSetup() end)
+  page.Timers:SetPoint("BOTTOMRIGHT", page, "TOPRIGHT", 0, 20)
+  W.Tooltip(page.Timers, L["TIMER_TITLE"], L["TIMER_TIP"])
+
   -- One card for each battleground (no "all" card: no card picked = every battleground).
   local width = math.floor((ns.Shell.CONTENT_W - 30) / 4)
   for i, m in ipairs(ns.Marks.LIST) do

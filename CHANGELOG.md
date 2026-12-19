@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.7.0
+
+- New: timers for every battleground, in a small panel of their own.
+  - Arathi Basin and Darkspear Islands: the time to the capture of each base (60 seconds).
+  - Alterac Valley: the time to the capture of each tower, bunker and graveyard (5 minutes).
+  - Warsong Gulch and Darkspear Islands: the time for the flag to come back (approximate).
+  - Every battleground: the countdown before the match starts.
+- The panel shows only in battlegrounds. Drag it to move it, drag its corner to resize it, right
+  click for the menu (lock, reset, turn off). Each battleground keeps its own place and size.
+- `/pvpd timers` (or the button on the Matches page) sets up the panel of each battleground.
+
 ## v0.6.3
 
 - Darkspear Islands: its Mark of Honor (item 274895) is known now. The hub shows the mark's own icon,

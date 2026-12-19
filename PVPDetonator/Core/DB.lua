@@ -2,7 +2,9 @@
 --
 -- PVPDETONATOR_DB = {
 --   version = 1,
---   config = { showMinimap, minimapAngle, pos, usableOnly },
+--   config = { showMinimap, minimapAngle, pos, usableOnly, bgTimers, timersLocked,
+--              timerPanels = { [bgKey] = { x, y, width, row } } },
+--   bgTimers = the running battleground timers, kept over a /reload,
 --   markIDs = { [bgKey] = { [itemID] = true } },   -- mark item IDs learned from the bags
 --   chars = { ["Name-Realm"] = <char> },
 -- }

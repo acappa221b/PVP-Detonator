@@ -554,6 +554,129 @@ GetInstanceInfo = function() return "Elwynn", "none", 0, "", 0, 0, false, 0 end
 ns.Healers.Refresh()
 Check(not ns.Healers.Active(), "Healers: off outside battlegrounds")
 
+-- Battleground timers.
+local BT, TP = ns.BGTimers, ns.TimerPanel
+local function Zone(name, id)
+  GetInstanceInfo = function() return name, id and "pvp" or "none", 0, "", 0, 0, false, id or 0 end
+  Fire("PLAYER_ENTERING_WORLD")
+end
+local pois = {}
+C_Map = { GetBestMapForUnit = function() return 1 end }
+C_AreaPoiInfo = {
+  GetAreaPOIForMap = function() local ids = {} for i in ipairs(pois) do ids[i] = i end return ids end,
+  GetAreaPOIInfo = function(_, i) local p = pois[i] return { name = p[1], textureIndex = p[2], areaPoiID = p[3] } end,
+}
+local function ById(id) for _, t in ipairs(BT.List()) do if t.id == id then return t end end end
+Check(not (TP.Frame() and TP.Frame():IsShown()), "Timers: no panel outside battlegrounds")
+
+pois = { { "Farm", 33 }, { "Stables", 36 } }
+Zone("Arathi Basin", 529)
+Check(BT.Key() == "ab" and #BT.List() == 0 and TP.Frame():IsShown(), "Timers: AB, panel shown, no timer yet")
+Fire("START_TIMER", 0, 60, 120)
+Check(ById("start") and BT.Left(ById("start")) == 60, "Timers: the start countdown")
+abClock = abClock + 61
+Check(#BT.List() == 0, "Timers: a finished timer goes away")
+pois[1][2] = 34 -- the Horde assaults the farm
+Fire("AREA_POIS_UPDATED")
+local farm = ById("base:Farm")
+Check(farm and farm.team == "Horde" and BT.Left(farm) == 60, "Timers: AB base, 60 s, Horde")
+abClock = abClock + 20
+Fire("AREA_POIS_UPDATED")
+Check(BT.Left(ById("base:Farm")) == 40, "Timers: the same assault does not start again")
+TP.Update()
+local panel, panelKey = TP.Frame()
+Check(panelKey == "ab" and panel.bars[1].Time.text == "0:40" and panel.bars[1].Label.text == "Farm", "Timers: the bar shows Farm 0:40")
+-- A /reload keeps the time; a base we know nothing about shows "?".
+Fire("PLAYER_LOGOUT")
+pois[2][2] = 37 -- the Alliance assaulted the stables while we were away
+Zone("Arathi Basin", 529)
+Check(ById("base:Farm") and BT.Left(ById("base:Farm")) > 37 and not ById("base:Farm").unknown, "Timers: kept over a reload")
+Check(ById("base:Stables").unknown, "Timers: unknown time for an assault we did not see")
+TP.Update()
+Check(panel.bars[2].Time.text == "?", "Timers: unknown shows ?")
+pois[1][2] = 33
+Fire("AREA_POIS_UPDATED")
+Check(not ById("base:Farm"), "Timers: defended, the timer stops")
+
+pois = { { "Iceblood Tower", 10, 1400000 }, { "Snowfall Graveyard", 5, 1400001 } }
+Zone("Alterac Valley", 30)
+Check(#BT.List() == 0, "Timers: a new battleground starts clean")
+pois[1][3] = 1379
+Fire("AREA_POIS_UPDATED")
+Check(ById("base:Iceblood Tower").team == "Alliance" and BT.Left(ById("base:Iceblood Tower")) == 301, "Timers: AV tower, 5 min")
+
+local flags = { [1891] = "0/3", [1892] = "0/3" }
+local dsi = { leftBarMax = 2000, leftBarValue = 100, rightBarValue = 100 }
+local dsiBases = { leftIcons = {}, rightIcons = {} }
+C_UIWidgetManager = {
+  GetIconAndTextWidgetVisualizationInfo = function(id) return { text = flags[id] } end,
+  GetDoubleStatusBarWidgetVisualizationInfo = function() return dsi end,
+  GetDoubleStateIconRowVisualizationInfo = function() return dsiBases end,
+}
+pois = {}
+Zone("Warsong Gulch", 489)
+flags[1892] = "1/3"
+Fire("UPDATE_UI_WIDGET", { widgetID = 1892 })
+Check(ById("flag") and BT.Left(ById("flag")) == 11, "Timers: WSG flag after a capture")
+abClock = abClock + 12
+flags[1892] = "3/3"
+Fire("UPDATE_UI_WIDGET", { widgetID = 1892 })
+Check(not ById("flag"), "Timers: no flag after the last capture")
+
+pois = { { "Camp", 31 } }
+Zone("Darkspear Islands", 2997)
+dsi.leftBarValue = 104
+Fire("UPDATE_UI_WIDGET", { widgetID = 7467 })
+Check(not ById("flag"), "Timers: DSI base points are not a flag")
+dsi.leftBarValue = 189
+Fire("UPDATE_UI_WIDGET", { widgetID = 7467 })
+Check(ById("flag") and BT.Left(ById("flag")) == 23, "Timers: DSI flag (+85)")
+abClock = abClock + 30
+for i = 1, 4 do dsiBases.rightIcons[i] = { iconState = 2 } end
+dsi.rightBarValue = 200
+Fire("UPDATE_UI_WIDGET", { widgetID = 7467 })
+Check(not ById("flag"), "Timers: two ticks with 4 bases (+100) are not a flag")
+pois[1][2] = 32
+Fire("AREA_POIS_UPDATED")
+Check(ById("base:Camp").team == "Alliance", "Timers: DSI base")
+ns.Events.Fire("MatchEnded")
+Check(#BT.List() == 0, "Timers: cleared when the match ends")
+SlashCmdList.PVPDETONATOR("timers debug")
+
+-- The panel: one place and size per battleground, the lock, and off.
+Zone("Orgrimmar")
+Check(not panel:IsShown(), "Timers: the panel hides when you leave")
+SlashCmdList.PVPDETONATOR("timers")
+local _, _, setupKey = TP.Frame()
+Check(setupKey == "wsg" and panel:IsShown(), "Timers: setup opens outside battlegrounds")
+TP.SetSize("wsg", 250, 20)
+TP.Step(1)
+TP.SetSize("ab", 5000, 1)
+local places = ns.DB.Config("timerPanels")
+Check(places.wsg.width == 250 and places.wsg.row == 20 and places.ab.width == 420 and places.ab.row == 11,
+  "Timers: each battleground has its own size, with limits")
+panel.GetLeft, panel.GetTop = function() return 300 end, function() return 500 end
+panel.scripts.OnDragStop(panel)
+Check(places.ab.x == 300 and places.ab.y == 500 and places.wsg.x == nil, "Timers: each battleground has its own place")
+panel.Grip.scripts.OnMouseDown(panel.Grip)
+panel.Grip.scripts.OnUpdate(panel.Grip)
+panel.Grip.scripts.OnMouseUp(panel.Grip)
+TP.Step(-1) TP.Step(-1)
+Check(select(3, TP.Frame()) == "av", "Timers: the arrows go around")
+panel.scripts.OnMouseUp(panel, "RightButton")
+local menuRows = PVPDetonatorMenu.rows
+menuRows[2].scripts.OnClick()
+menuRows[1].scripts.OnClick()
+Check(ns.DB.Config("timersLocked") == true, "Timers: lock from the menu")
+SlashCmdList.PVPDETONATOR("timers")
+Check(not panel:IsShown(), "Timers: setup closes")
+ns.DB.SetConfig("bgTimers", false)
+Zone("Arathi Basin", 529)
+Check(not panel:IsShown(), "Timers: turned off, no panel")
+ns.DB.SetConfig("bgTimers", nil)
+ns.DB.SetConfig("timersLocked", nil)
+Zone("Elwynn")
+
 -- Every screen again with data.
 for _, id in ipairs({ "overview", "matches", "currency", "rank", "gear" }) do
   ns.Shell.Show(id)

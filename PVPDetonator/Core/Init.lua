@@ -128,6 +128,10 @@ local function Slash(msg)
     end
   elseif msg == "healers" then
     ns.HealerMarks.Toggle()
+  elseif msg == "timers" or msg == "timer" then
+    ns.TimerPanel.ToggleSetup()
+  elseif msg == "timers debug" then
+    ns.BGTimers.Debug(ns.Util.Print)
   elseif msg == "scan" then
     if ns.Rank.ScanAll() then
       local info = ns.Rank.Info()

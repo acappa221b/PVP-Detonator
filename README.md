@@ -13,6 +13,12 @@ but it does not need it.
 | Rank | The 14 ranks on a road: RP per rank, what each rank unlocks, how much RP you still need |
 | Gear | Catalog + your list as a bag. Items turn green when you get them |
 
+## Battleground timers
+
+A small panel shows how long each capture takes, in every battleground. `/pvpd timers` places and
+sizes the panel of each one. The capture times and map IDs of WoW: Forever were checked against the
+Capping addon (BigWigsMods); the code is our own. `/pvpd timers debug` prints what the map says.
+
 ## Install
 
 Copy the `PVPDetonator/` folder to
